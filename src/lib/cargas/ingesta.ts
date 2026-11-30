@@ -281,7 +281,8 @@ export async function cerrarCarga(svc: SupabaseClient, cargaId: string, c: Conte
     columnas: c.columnas, filas_cuarentena: c.cuarentena.length,
   }).eq("id", cargaId);
   if (up.error) throw new Error(`carga: ${up.error.message}`);
-  await svc.schema("ventas").from("fila_cuarentena").delete().eq("carga_id", cargaId);
+  const borra = await svc.schema("ventas").from("fila_cuarentena").delete().eq("carga_id", cargaId);
+  if (borra.error) throw new Error(`cuarentena anterior: ${borra.error.message}`);
   for (let i = 0; i < c.cuarentena.length; i += LOTE) {
     const { error } = await svc.schema("ventas").from("fila_cuarentena").insert(c.cuarentena.slice(i, i + LOTE).map((x) => ({ carga_id: cargaId, ...x })));
     if (error) throw new Error(`cuarentena: ${error.message}`);
@@ -289,16 +290,27 @@ export async function cerrarCarga(svc: SupabaseClient, cargaId: string, c: Conte
   await cerrarPorMeses(svc, cargaId, avance);
 }
 
-/** Si algo falla, la carga queda con su error y sin filas a medias. Con `intento`, solo si la carga sigue siendo suya. */
+/** Si algo falla, la carga queda con su error y sin filas a medias. Con `intento`, solo si la carga sigue siendo suya.
+ * Si no se puede marcar o limpiar, lanza con lo que falló y el error original de la carga (no se pierde ninguno). */
 export async function fallarCarga(svc: SupabaseClient, cargaId: string, error: string, intento?: number) {
+  const lanzar = (fallos: string[]): never => {
+    throw new Error(`No se pudo dejar la carga con su error (${fallos.join("; ")}). Error original de la carga: ${error}`);
+  };
   if (intento !== undefined) {
-    const { data } = await svc.schema("ventas").rpc("fallar_carga_intento", { p_carga: cargaId, p_intento: intento, p_error: error });
-    if (data !== true) console.info(`[cargas] ${cargaId}: el intento ${intento} ya no es el dueño; no se marca el error`);
+    const r = await svc.schema("ventas").rpc("fallar_carga_intento", { p_carga: cargaId, p_intento: intento, p_error: error });
+    if (r.error) lanzar([`fallar_carga_intento: ${r.error.message}`]);
+    if (r.data !== true) console.info(`[cargas] ${cargaId}: el intento ${intento} ya no es el dueño; no se marca el error`);
     return;
   }
-  await svc.schema("ventas").from("hecho").delete().eq("carga_id", cargaId);
-  await svc.schema("ventas").from("fila_cuarentena").delete().eq("carga_id", cargaId);
-  await svc.schema("ventas").from("carga").update({ estado: "con_errores", error, etapa: null, latido_en: null }).eq("id", cargaId);
+  // Se intentan las tres aunque una falle: lo importante es que la carga quede «con_errores» y no «procesando».
+  const v = svc.schema("ventas");
+  const pasos = [
+    ["filas", await v.from("hecho").delete().eq("carga_id", cargaId)],
+    ["cuarentena", await v.from("fila_cuarentena").delete().eq("carga_id", cargaId)],
+    ["estado", await v.from("carga").update({ estado: "con_errores", error, etapa: null, latido_en: null }).eq("id", cargaId)],
+  ] as const;
+  const fallos = pasos.filter(([, r]) => r.error).map(([paso, r]) => `${paso}: ${r.error!.message}`);
+  if (fallos.length) lanzar(fallos);
 }
 
 async function latir(svc: SupabaseClient, cargaId: string, intento: number, etapa: string, avance?: number): Promise<boolean> {
@@ -364,8 +376,11 @@ export async function ejecutarCarga(svc: SupabaseClient, cargaId: string, intent
   if (bytes.length > MAX_BYTES_CARGA) return fallar("El archivo pasa de 50 MB: para la exportación completa usa el script de ingesta.");
   if (bytes.subarray(0, 2).toString("latin1") !== "PK") return fallar("El archivo no es un Excel (.xlsx).");
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const otra = await svc.schema("ventas").from("carga").select("nombre_archivo, estado").eq("sha256", sha256).neq("id", cargaId).neq("estado", "con_errores").maybeSingle();
-  if (otra.data) return fallar(`Este archivo ya se cargó («${otra.data.nombre_archivo}», ${otra.data.estado}).`);
+  // limit(1) y no maybeSingle(): con dos cargas previas del mismo archivo, maybeSingle() da error y el duplicado pasaría.
+  const otras = await svc.schema("ventas").from("carga").select("nombre_archivo, estado").eq("sha256", sha256).neq("id", cargaId).neq("estado", "con_errores").limit(1);
+  if (otras.error) return fallar(`No se pudo revisar si el archivo ya se cargó (${otras.error.message}). Pulsa Reintentar.`);
+  const otra = otras.data?.[0];
+  if (otra) return fallar(`Este archivo ya se cargó («${otra.nombre_archivo}», ${otra.estado}).`);
 
   const marca = await svc.schema("ventas").from("carga").update({ sha256, bytes: bytes.length }).eq("id", cargaId).eq("intento", intento).select("id");
   if (marca.error) return fallar(`No se pudo marcar la carga (${marca.error.message}).`);
