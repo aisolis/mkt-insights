@@ -8,9 +8,10 @@
  *   Sin signo, un "subió"/"cayó" pegado a la cifra no puede contradecir el signo de todas las que coinciden.
  * - Se permiten años y enteros chicos (≤ 31) sueltos ("15 de octubre", "top 10"), no con unidad ("L 25 M", "20%").
  * - Los códigos (ruta "127 - …", producto "(1001)", ids "c1", "400G") no son cifras: ni se verifican ni verifican.
+ *   Un entero suelto que es el código de una ruta o un producto de las consultas sí pasa ("las rutas 533 y 144").
  * Las cifras de un documento valen solo si el modelo lo citó.
  */
-export type Unidad = "pct" | "lempiras" | "otra";
+export type Unidad = "pct" | "lempiras" | "otra" | "codigo";
 export type Cifra = { valor: number; decimales: number; signo: -1 | 0 | 1; unidad: Unidad };
 type Hallada = Cifra & { texto: string; suelta: boolean; sentido: -1 | 0 | 1 };
 
@@ -36,9 +37,16 @@ function leer(s: string): { valor: number; decimales: number } | null {
   return { valor, decimales: normal.includes(".") ? normal.split(".")[1].length : 0 };
 }
 
-/** Cifras de un texto con su signo y unidad; deja fuera los códigos. */
-function hallar(texto: string): Hallada[] {
+/**
+ * Cifras de un texto con su signo y unidad; deja fuera los códigos. Con `conCodigos` (las fuentes), los códigos de
+ * ruta y de producto salen marcados con la unidad "codigo": no valen como cifra, solo para reconocer el mismo código
+ * escrito suelto en el texto.
+ */
+function hallar(texto: string, conCodigos = false): Hallada[] {
   const out: Hallada[] = [];
+  const codigo = (s: string) => {
+    if (conCodigos && /^\d+$/.test(s)) out.push({ valor: Number(s), decimales: 0, signo: 0, unidad: "codigo", texto: s, suelta: false, sentido: 0 });
+  };
   for (const m of texto.matchAll(NUMERO)) {
     const antes = texto.slice(0, m.index), despues = texto.slice(m.index + m[0].length);
     // Pegada a letras es un código ("c1", "[d1]", "S1", "400G"), salvo "L8.4" o "8.4M".
@@ -46,9 +54,9 @@ function hallar(texto: string): Hallada[] {
     if (/\p{L}$/u.test(antes) && !/(?<!\p{L})(?:L|Lps)$/u.test(antes)) continue;
     if (letrasDespues && !/^(?:M|k|mil|millones?|kg|t)$/.test(letrasDespues)) continue;
     // Ruta "127 - EL PARAÍSO", "ruta 127", "código 1001" o un código de producto "(1001)".
-    if (/^\s+-\s+\p{Lu}/u.test(despues)) continue;
+    if (/^\s+-\s+\p{Lu}/u.test(despues)) { codigo(m[0]); continue; }
     if (/(?:^|[^\p{L}])(?:rutas?|c[oó]digos?|productos?|art[ií]culos?|sku)\s+(?:#\s*)?$/iu.test(antes)) continue;
-    if (/\($/.test(antes) && /^\)/.test(despues) && /^\d{3,}$/.test(m[0])) continue;
+    if (/\($/.test(antes) && /^\)/.test(despues) && /^\d{3,}$/.test(m[0])) { codigo(m[0]); continue; }
     const c = leer(m[0]);
     if (!c) continue;
     // Signo pegado a la cifra o a la "L" ("−L 8.4 M"), y no un guion entre cifras ("2025-09", "5-10%").
@@ -80,7 +88,7 @@ function textos(x: unknown): string[] {
 }
 
 export function cifrasPermitidas(fuentes: unknown[]): Cifra[] {
-  return textos(fuentes).flatMap(hallar).map(({ valor, decimales, signo, unidad }) => ({ valor, decimales, signo, unidad }));
+  return textos(fuentes).flatMap((s) => hallar(s, true)).map(({ valor, decimales, signo, unidad }) => ({ valor, decimales, signo, unidad }));
 }
 
 /** Coinciden si la diferencia cabe en media unidad del último decimal de la cifra menos precisa. */
@@ -91,6 +99,7 @@ function coincide(a: Cifra, b: Cifra) {
 
 /** Un porcentaje solo contra porcentajes; lempiras contra cualquier cosa menos porcentajes; sin unidad, contra todo. */
 function compatible(texto: Unidad, permitida: Unidad) {
+  if (permitida === "codigo") return false; // un código de las fuentes nunca vale como cifra
   return texto === "pct" ? permitida === "pct" : texto === "lempiras" ? permitida !== "pct" : true;
 }
 
@@ -100,9 +109,11 @@ function compatible(texto: Unidad, permitida: Unidad) {
  */
 export function cifrasNoVerificadas(texto: string | string[], permitidas: Cifra[]): string[] {
   const malas: string[] = [];
-  for (const c of [texto].flat().flatMap(hallar)) {
+  for (const c of [texto].flat().flatMap((s) => hallar(s))) {
     // Días, cantidades chicas y años sueltos pasan; con unidad o signo ("15%", "L 25 M", "−3") se verifican.
     if (c.suelta && c.decimales === 0 && Number.isInteger(c.valor) && (c.valor <= 31 || (c.valor >= 2000 && c.valor <= 2100))) continue;
+    // El código de una ruta o un producto de las consultas, escrito suelto ("rutas vecinas (533, 144, 520)").
+    if (c.suelta && c.decimales === 0 && permitidas.some((p) => p.unidad === "codigo" && p.valor === c.valor)) continue;
     const iguales = permitidas.filter((p) => compatible(c.unidad, p.unidad) && coincide(c, p));
     // Una cifra sin signo en la consulta (actual, participación) no dice el sentido: no contradice ninguno.
     const conSigno = c.signo ? iguales.filter((p) => p.signo === c.signo || p.signo === 0) : iguales;

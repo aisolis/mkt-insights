@@ -185,6 +185,14 @@ describe("verificador de cifras", () => {
     // Pero el modelo puede nombrarlos como códigos sin que se tomen por cifras.
     expect(cifrasNoVerificadas("La ruta 105 - EL PARAÍSO (−L 1.2 M) y CAFE ORO 400G (1001) según c12 [d1].", conCodigos)).toEqual([]);
     expect(cifrasNoVerificadas("En la ruta 105 cayó L 1.2 M.", conCodigos)).toEqual([]);
+    // El código de una ruta o un producto de las consultas, suelto (caso real: «rutas vecinas (533, 144, 520)»).
+    const rutas = cifrasPermitidas([{ ruta: "533 - PV SRC-LA ENTRADA" }, { ruta: "144 - MAYOREO VALLE-CHOLUTECA" }, { ruta: "520 - WALMART ZN" }, ["CAFE ORO 400G (1001)."]]);
+    expect(cifrasNoVerificadas("El alza simultánea de rutas vecinas (533, 144, 520) sugiere un reacomodo.", rutas)).toEqual([]);
+    expect(cifrasNoVerificadas("Destacan la 533 y la 144, y el producto 1001.", rutas)).toEqual([]);
+    // Un número suelto que no es código de nada sigue sin pasar, y el código no vale como monto ni porcentaje.
+    expect(cifrasNoVerificadas("Rutas vecinas (533, 999).", rutas)).toEqual(["999"]);
+    expect(cifrasNoVerificadas("Subió L 533 M y 144%.", rutas)).toEqual(["533", "144"]);
+    expect(cifrasNoVerificadas("Fueron 520 mil.", rutas)).toEqual(["520"]);
   });
 
   it("revisa cada texto por separado (texto e hipótesis)", () => {
