@@ -2,6 +2,7 @@ import "server-only";
 import { connection } from "next/server";
 import { cache } from "react";
 import { credencialVerificada } from "@/lib/auth/acceso";
+import type { Usuario } from "@/lib/auth/reglas";
 import { clienteConToken, enCacheDeUsuario, TAG_VERSION } from "@/lib/cache-usuario";
 import { createClient } from "@/lib/supabase/server";
 import { crearConsultas, type Rpc } from "./consultas";
@@ -24,10 +25,14 @@ const consultas = crearConsultas(rpc);
  * el ámbito de quien consulta (0026_alcance.sql), así que la clave es su id verificado y nunca se comparte. Solo se
  * lee cuando el acceso de este request ya pasó; se invalida al publicar/retirar/conciliar (cargas/acciones.ts) y al
  * cambiar el perfil o el ámbito de la persona (perfiles/acciones.ts). Los errores no se guardan.
+ *
+ * Los route handlers pasan el `usuario` que les devolvió accesoApi: así se reusa la credencial con la que ese acceso
+ * ya pasó (perfil al día) en vez de resolver otra vez sesión y perfil, porque fuera de un render cache() no deduplica.
+ * La base sigue exigiendo acceso con el token de la persona (interno.exigir_acceso).
  */
-export const versionVigente = cache(async (): Promise<VersionVigente | null> => {
+export const versionVigente = cache(async (usuario?: Usuario): Promise<VersionVigente | null> => {
   await connection(); // las cifras dependen de la versión publicada al momento del request, nunca del build
-  const cred = await credencialVerificada();
+  const cred = await credencialVerificada(usuario);
   // Sin acceso la base niega igual (interno.exigir_acceso): no se consulta ni se toca la caché.
   if (!cred) throw new Error("version_vigente: acceso denegado: se requiere sesión con 2FA y perfil activo");
   const datos = await enCacheDeUsuario("version_vigente", cred.userId, [TAG_VERSION], async () => {

@@ -63,6 +63,18 @@ export function advertenciasAcumulado(a: Acumulado, periodos: PeriodoMeta[]): st
   return out;
 }
 
+/**
+ * Avisos del pie de Inicio. Los del periodo (`base`: mes elegido y comparado, de advertencias() en params.ts) van
+ * siempre. Los de advertenciasAcumulado hablan todos del acumulado (tramo sin datos o incompleto, meses parciales
+ * que «el acumulado suma tal como está», meses sin certificar que «el acumulado incluye»): solo van cuando la
+ * sección se ve, y entonces llega `acumulado`; con la sección oculta llega null y ni siquiera se pide.
+ * Sin base de comparación se quita el aviso de que el mes comparado no tiene datos: ya lo dice el recuadro de arriba.
+ */
+export function avisosPie(base: string[], acumulado: Acumulado | null, periodos: PeriodoMeta[], sinBase: boolean, cmp: Periodo): string[] {
+  return [...base, ...(acumulado ? advertenciasAcumulado(acumulado, periodos) : [])]
+    .filter((a) => !(sinBase && a.startsWith(`${capital(periodoLargo(cmp))} no tiene datos`)));
+}
+
 // Rutas fuera de lo normal (S25) ---------------------------------------------------------------------------------
 
 /** Rango normal de la ruta: mediana ± 2 escalas, sin bajar de −100 %. */

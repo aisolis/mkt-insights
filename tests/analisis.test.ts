@@ -246,6 +246,17 @@ describe.skipIf(!url || !key)("análisis contra la versión publicada (Supabase 
     expect(a.clientes_con_compra).toBeGreaterThan(0);
   }, 60_000);
 
+  it("clientes con compra del acumulado (precalculado por empresa, 0046): sin filtros es la suma de las empresas", async () => {
+    const ultimo = v.metadatos.periodos.at(-1)!;
+    const periodo = { anio: ultimo.anio, mes: ultimo.mes };
+    const pedir = (filtros: Record<string, string>) => consultas.acumuladoAnio({ version: v.version, periodo, filtros });
+    const todo = await pedir({});
+    const empresas = await Promise.all(["GKSA", "MCM"].map((empresa) => pedir({ empresa })));
+    expect(empresas.reduce((s, x) => s + x.clientes_con_compra, 0)).toBe(todo.clientes_con_compra);
+    expect(empresas.reduce((s, x) => s + x.clientes_con_compra_cmp, 0)).toBe(todo.clientes_con_compra_cmp);
+    expect(todo.clientes_con_compra_cmp).toBeGreaterThan(0);
+  }, 60_000);
+
   it("rutas fuera de lo normal: cumplen la regla y traen todo lo que necesita el motivo", async () => {
     const ultimo = v.metadatos.periodos.at(-1)!;
     const r = await consultas.rutasAtipicas({ version: v.version, periodo: { anio: ultimo.anio, mes: ultimo.mes }, filtros: {}, limite: 50 });

@@ -41,14 +41,30 @@ export async function POST(request: Request) {
   const entrada = Entrada.safeParse(await request.json().catch(() => null));
   if (!entrada.success) return Response.json({ error: "Pregunta inválida" }, { status: 400 });
 
-  const version = await fuente.versionVigente();
+  const { pregunta, conversacionId } = entrada.data;
+  // Lo que no depende de la conversación arranca ya, en paralelo: la versión (con la credencial que verificó
+  // accesoApi), las reglas, el glosario, el modelo elegido y el presupuesto de la persona (todo por su id verificado).
+  // Buscar la conversación es en sí la comprobación de que es suya (RLS) y va junto con la versión. Lo que lee la
+  // conversación (historial, adjuntos) sigue esperando a esa comprobación.
+  const versionP = fuente.versionVigente(usuario);
+  const existenteP = conversacionId ? obtenerConversacion(conversacionId) : null; // RLS: la de otro usuario no existe
+  const lecturas = Promise.all([
+    reglasActivas(), // si fallan, [] y el asistente responde con sus reglas fijas
+    glosarioActivo(), // si falla, [] y se responde sin glosario
+    modeloParaPregunta(),
+    presupuestoDe(usuario.id),
+  ]);
+  // Se esperan más abajo; si antes se responde 404/409/500, que su rechazo no quede sin atender.
+  existenteP?.catch(() => {});
+  lecturas.catch(() => {});
+
+  const version = await versionP;
   if (!version) return Response.json({ error: "Todavía no hay una versión publicada" }, { status: 409 });
 
-  const { pregunta, conversacionId } = entrada.data;
   let conversacion: ConversacionResumen | null;
   try {
-    conversacion = conversacionId
-      ? await obtenerConversacion(conversacionId) // RLS: la de otro usuario no existe
+    conversacion = existenteP
+      ? await existenteP
       : await crearConversacion(usuario.id, tituloDe(pregunta), contextoEnPalabras(entrada.data.contexto ?? "", version).contexto);
   } catch (e) {
     console.error("asistente:", e);
@@ -58,10 +74,9 @@ export async function POST(request: Request) {
 
   const contexto = entrada.data.contexto ?? conversacion.contexto;
   const { estado } = contextoEnPalabras(contexto, version);
-  const [{ historial, ultimaOk }, reglas, terminos, adjuntos] = await Promise.all([
+  const [{ historial, ultimaOk }, [reglas, terminos, global, presupuesto], adjuntos] = await Promise.all([
     conversacionId ? historialReciente(conversacion.id) : { historial: [], ultimaOk: null },
-    reglasActivas(), // si fallan, [] y el asistente responde con sus reglas fijas
-    glosarioActivo(), // si falla, [] y se responde sin glosario
+    lecturas,
     // Archivos o fotos que la persona subió a esta conversación (que ya se comprobó que es suya); si falla, sin ellos.
     conversacionId ? adjuntosParaPregunta(conversacion.id, usuario.id) : null,
   ]);
@@ -78,7 +93,7 @@ export async function POST(request: Request) {
   // El elegido en Configuración del asistente (o automático). Con el tope de gasto del mes alcanzado o un modelo
   // fuera de la lista de permitidos responde el análisis automático, con aviso y marcado en la bitácora (G9).
   // Después se aplica el presupuesto de IA de la persona: si ya lo agotó este mes, también responde el automático.
-  const [global, presupuesto] = await Promise.all([modeloParaPregunta(), presupuestoDe(usuario.id)]);
+  // (Los dos se leyeron arriba, en paralelo con lo demás.)
   const { modelo, aviso, motivo } = conPresupuesto(global, presupuesto);
   const uso = usoVacio(); // tokens y costo de todas las rondas, también si la pregunta termina en error
   const inicio = Date.now();
@@ -89,12 +104,17 @@ export async function POST(request: Request) {
     adjuntos: adjuntos?.ids ?? null,
   };
   // Si la base falla al cerrar, la respuesta ya quedó registrada: no se convierte en error ni en un segundo turno.
+  // Las tres lecturas van en paralelo: son independientes entre sí, la conversación ya se comprobó que es de la
+  // persona y, además, la base solo deja ver y tocar las suyas (RLS por dueño en ventas.conversacion y
+  // ventas.consulta_asistente: 0010_conversaciones.sql, 0043_bitacora_exige_segundo_factor.sql). Las tres van
+  // después de registrarTurno, así que el conteo y el presupuesto ya incluyen esta pregunta.
   const cierre = async () => {
     try {
-      const actual = await tocarConversacion(conversacion.id);
-      const preguntas = await contarPreguntas(conversacion.id);
       // El presupuesto ya con el costo de esta pregunta: el chat avisa si con ella se agotó.
-      return { conversacionId: conversacion.id, preguntas, conversacion: { ...(actual ?? conversacion), preguntas }, presupuesto: await presupuestoDe(usuario.id) };
+      const [actual, preguntas, presupuestoFinal] = await Promise.all([
+        tocarConversacion(conversacion.id), contarPreguntas(conversacion.id), presupuestoDe(usuario.id),
+      ]);
+      return { conversacionId: conversacion.id, preguntas, conversacion: { ...(actual ?? conversacion), preguntas }, presupuesto: presupuestoFinal };
     } catch (e) {
       console.error("asistente: no se pudo actualizar la conversación", e);
       return { conversacionId: conversacion.id };

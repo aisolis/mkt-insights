@@ -7,7 +7,6 @@ import { modeloParaPregunta } from "@/lib/asistente/config-servidor";
 import { presupuestoDe } from "@/lib/asistente/presupuesto-servidor";
 import { cargarTurnos, contextoEnPalabras, listarConversaciones, obtenerConversacion } from "@/lib/asistente/conversaciones";
 import { versionVigente } from "@/lib/semantic/queries";
-import type { VersionVigente } from "@/lib/semantic/contracts";
 import { requerirAcceso } from "@/lib/auth/acceso";
 
 /** Pregunta sugerida según desde qué bloque del dashboard se llegó (?sobre=serie|canal|rutas). */
@@ -27,8 +26,12 @@ const SUGERENCIAS: Sugerencia[] = [
   { categoria: "Rutas", texto: "¿Qué rutas explican la variación?", icono: "mapa" },
 ];
 
-/** La conversación del enlace (?c=id) con sus turnos; null si no existe, es de otro usuario o está archivada. */
-async function conversacionDelEnlace(id: string, version: VersionVigente, usuarioId: string): Promise<ConversacionInicial | null> {
+/**
+ * La conversación del enlace (?c=id) con sus turnos; null si no existe, es de otro usuario o está archivada. No
+ * necesita la versión (el contexto en palabras se arma después), así que arranca en paralelo con ella. Turnos y
+ * adjuntos siguen esperando a que obtenerConversacion (RLS) confirme que la conversación es de la persona.
+ */
+async function conversacionDelEnlace(id: string, usuarioId: string): Promise<Omit<ConversacionInicial, "contextoTxt"> | null> {
   const conversacion = await obtenerConversacion(id);
   if (!conversacion) return null;
   // Si los adjuntos no cargan, la conversación se abre igual (sin ellos en pantalla).
@@ -36,7 +39,7 @@ async function conversacionDelEnlace(id: string, version: VersionVigente, usuari
     cargarTurnos(id),
     listarAdjuntos(id, usuarioId).catch((e) => { console.error("asistente (adjuntos):", e); return []; }),
   ]);
-  return { conversacion, contextoTxt: contextoEnPalabras(conversacion.contexto, version).texto, turnos, adjuntos };
+  return { conversacion, turnos, adjuntos };
 }
 
 export default async function Asistente(props: PageProps<"/asistente">) {
@@ -50,20 +53,24 @@ export default async function Asistente(props: PageProps<"/asistente">) {
   const presupuestoP = presupuestoDe(usuario.id);
   const modeloP = modeloParaPregunta();
   modeloP.catch(() => {}); // sin versión publicada no se espera: que no quede como rechazo sin manejar
-  const [version, sp] = await Promise.all([versionP, props.searchParams]);
+  const sp = await props.searchParams;
+  const c = typeof sp.c === "string" ? sp.c : undefined;
+  // La conversación del enlace tampoco depende de la versión: arranca ya. Si la lista o la conversación no cargan,
+  // el asistente sigue funcionando: se empieza una conversación nueva.
+  const abiertaP = c ? conversacionDelEnlace(c, usuario.id).catch((e) => { console.error("asistente:", e); return null; }) : null;
+  const version = await versionP;
   if (!version) {
     return <p className="rounded-lg border border-dashed border-neutral-300 p-10 text-center text-sm text-neutral-500">Todavía no hay una versión publicada.</p>;
   }
   const estado = leerParams(sp, version.metadatos.periodos);
   const cmp = periodoComparado(estado.periodo, estado.comparar);
-  const c = typeof sp.c === "string" ? sp.c : undefined;
-  // Si la lista o la conversación no cargan, el asistente sigue funcionando: se empieza una conversación nueva.
-  const [conversaciones, abierta, modeloGlobal, presupuesto] = await Promise.all([
+  const [conversaciones, enlace, modeloGlobal, presupuesto] = await Promise.all([
     conversacionesP,
-    c ? conversacionDelEnlace(c, version, usuario.id).catch((e) => { console.error("asistente:", e); return null; }) : null,
+    abiertaP,
     modeloP,
     presupuestoP, // si no se puede leer, cuenta como sin límite
   ]);
+  const abierta: ConversacionInicial | null = enlace && { ...enlace, contextoTxt: contextoEnPalabras(enlace.conversacion.contexto, version).texto };
   // Con una conversación abierta no se reenvía la pregunta sugerida (?sobre=): ya se hizo al crearla.
   const sobre = !abierta && typeof sp.sobre === "string" ? SOBRE[sp.sobre]?.(estado.periodo.anio) : undefined;
 

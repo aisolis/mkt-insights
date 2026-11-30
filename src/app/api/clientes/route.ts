@@ -12,7 +12,7 @@ import { versionVigente } from "@/lib/semantic/queries";
 export async function GET(request: Request) {
   const usuario = await accesoApiPlus();
   if (usuario instanceof Response) return usuario;
-  const version = await versionVigente();
+  const version = await versionVigente(usuario); // con la credencial que ya verificó accesoApiPlus
   if (!version) return new Response("Sin versión publicada", { status: 404 });
 
   const sp = Object.fromEntries(new URL(request.url).searchParams);

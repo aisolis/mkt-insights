@@ -8,16 +8,23 @@ import { capital, periodoCorto } from "@/lib/format";
 import type { Filtros as FiltrosT, PeriodoMeta } from "@/lib/semantic/contracts";
 import { useAvisarEspera } from "@/components/espera";
 import { BloquesInicio } from "./bloques-inicio";
+import { useProductos, type Producto } from "./productos";
 import { Vistas } from "./vistas";
 
 type Opcion = { value: string; label: string };
 const TODOS = "__todos";
 
-export function Filtros({ estado, periodos, opciones }: {
+/**
+ * `productos`: la clave del catálogo y el producto elegido (lib/dashboard/catalogo.ts). La lista completa no viene
+ * en las props: se carga una vez en el navegador (productos.ts) y no se reenvía en cada cambio de filtro.
+ */
+export function Filtros({ estado, periodos, opciones, productos }: {
   estado: EstadoDashboard;
   periodos: PeriodoMeta[];
-  opciones: { canal: string[]; ruta: string[]; marca: string[]; producto: { codigo: string; descripcion: string }[] };
+  opciones: { canal: string[]; ruta: string[]; marca: string[] };
+  productos: { clave: string; elegido: Producto | null };
 }) {
+  const listaProductos = useProductos(productos.clave, productos.elegido);
   const router = useRouter();
   const [pendiente, startTransition] = useTransition();
   useAvisarEspera(pendiente);
@@ -60,7 +67,7 @@ export function Filtros({ estado, periodos, opciones }: {
           <Buscar etiqueta="Marca" opciones={simple(opciones.marca)} value={estado.filtros.marca} vacio="Todas" onChange={(v) => filtro("marca", v)} />
         </Campo>
         <Campo etiqueta="Producto">
-          <Buscar etiqueta="Producto" opciones={opciones.producto.map((p) => ({ value: p.codigo, label: `${p.descripcion} · ${p.codigo}` }))}
+          <Buscar etiqueta="Producto" opciones={listaProductos.map((p) => ({ value: p.codigo, label: `${p.descripcion} · ${p.codigo}` }))}
             value={estado.filtros.art_codigo} vacio="Todos" onChange={(v) => filtro("art_codigo", v)} />
         </Campo>
       </div>

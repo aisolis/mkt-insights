@@ -62,6 +62,27 @@ describe.skipIf(!url || !anon || !service)("ámbito de datos en la base", () => 
     expect(meta.alcance).toEqual({ canal: [canal] });
   });
 
+  it("clientes con compra precalculados (0046): no los lee con ámbito de canal; con ámbito de empresa, solo esas", { timeout: 60_000 }, async () => {
+    const acumulado = (c: SupabaseClient, filtros: Record<string, string> = {}) =>
+      c.schema("ventas").rpc("acumulado_anio", { p_version: version, p_anio: 2026, p_mes: 9, p_filtros: filtros }).then((r) => {
+        if (r.error) throw r.error;
+        return r.data as { clientes_con_compra: number; clientes_con_compra_cmp: number };
+      });
+    const directo = await sb.schema("ventas").from("clientes_acumulado").select("clientes").limit(1);
+    expect(directo.data).toBeNull();
+    expect(directo.error?.message).toMatch(/permission denied/);
+    expect(await acumulado(sb)).toEqual(await acumulado(svc, { canal }));
+    try {
+      await svc.from("perfil").update({ alcance: { empresa: ["MCM"] } }).eq("user_id", userId);
+      const propio = await acumulado(sb);
+      expect(propio).toEqual(await acumulado(svc, { empresa: "MCM" }));
+      expect(propio.clientes_con_compra_cmp).toBeLessThan((await acumulado(svc)).clientes_con_compra_cmp); // 2025 tiene clientes de GKSA
+      expect(await acumulado(sb, { empresa: "GKSA" })).toMatchObject({ clientes_con_compra: 0, clientes_con_compra_cmp: 0 });
+    } finally {
+      await svc.from("perfil").update({ alcance: { canal: [canal] } }).eq("user_id", userId);
+    }
+  });
+
   it("al quitar el ámbito, su próxima consulta ya ve toda la venta", async () => {
     await svc.from("perfil").update({ alcance: null }).eq("user_id", userId);
     expect(await kpi(sb)).toEqual(await kpi(svc));
