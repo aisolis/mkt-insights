@@ -132,6 +132,72 @@ describe("verificador de cifras", () => {
   it("rechaza cifras que no salen de ninguna consulta", () => {
     expect(cifrasNoVerificadas("Cayó 7.2%, unos L 8.2 M, con 15,900 clientes.", ok)).toEqual(["7.2", "8.2", "15,900"]);
   });
+
+  it("coma decimal: 6,9% es 6.9%, no 69; la coma de miles sigue igual", () => {
+    expect(cifrasNoVerificadas("Cayó 6,9% (−L 8,4 M) con 15,867 clientes.", ok)).toEqual([]);
+    expect(cifrasNoVerificadas("Bajó un 6,9 % y quedó en L 140,2 M.", ok)).toEqual([]);
+    expect(cifrasNoVerificadas("Cayó 69%.", ok)).toEqual(["69"]);
+    const miles = cifrasPermitidas(["L 140,170,115.00", "L 1,344.1 M"]);
+    expect(cifrasNoVerificadas("Fueron L 140,170,115.00 y en el acumulado L 1,344.1 M (L 1.344,1 M).", miles)).toEqual([]);
+  });
+
+  it("signo explícito: tiene que coincidir con el de la consulta", () => {
+    expect(cifrasNoVerificadas("Variación de −L 8.4 M (-6.9%).", ok)).toEqual([]);
+    expect(cifrasNoVerificadas("Variación de +L 8.4 M.", ok)).toEqual(["8.4"]);
+    expect(cifrasNoVerificadas("Variación de +6.9%.", ok)).toEqual(["6.9"]);
+    // Una cifra sin signo en la consulta (venta actual, participación) no dice el sentido: acepta cualquiera.
+    expect(cifrasNoVerificadas("Quedó en +L 140.2 M.", ok)).toEqual([]);
+    // Un guion entre cifras no es signo.
+    expect(cifrasNoVerificadas("Septiembre (2026-09) vs. agosto.", ok)).toEqual([]);
+  });
+
+  it("verbo pegado a la cifra: 'subió' no puede contradecir una variación negativa", () => {
+    expect(cifrasNoVerificadas("La venta subió L 8.4 M.", ok)).toEqual(["8.4"]);
+    expect(cifrasNoVerificadas("La venta creció 6.9%.", ok)).toEqual(["6.9"]);
+    expect(cifrasNoVerificadas("La venta cayó L 8.4 M, es decir, bajó cerca de 7%.", ok)).toEqual([]);
+    // Sin verbo pegado, o con un nivel ("subió a"), no se infiere el sentido.
+    expect(cifrasNoVerificadas("Subió la caída: L 8.4 M.", ok)).toEqual([]);
+    expect(cifrasNoVerificadas("La venta subió a L 140.2 M.", ok)).toEqual([]);
+    const ambos = cifrasPermitidas(["+2.8%", "−2.8%"]);
+    expect(cifrasNoVerificadas("Subió 2.8%.", ambos)).toEqual([]);
+  });
+
+  it("unidad: un porcentaje no se verifica con un monto ni al revés", () => {
+    expect(cifrasNoVerificadas("Cayó 8.4%.", ok)).toEqual(["8.4"]);
+    expect(cifrasNoVerificadas("Cayó L 6.9 M.", ok)).toEqual(["6.9"]);
+    expect(cifrasNoVerificadas("Cayó 8.4 por ciento.", ok)).toEqual(["8.4"]);
+    // Sin unidad vale contra cualquiera, y "lempiras" escrito también es monto.
+    expect(cifrasNoVerificadas("Cayó 8.4 millones de lempiras, unos 6.9 puntos.", ok)).toEqual([]);
+  });
+
+  it("enteros chicos: sueltos pasan, con unidad se verifican", () => {
+    expect(cifrasNoVerificadas("Top 10 rutas al 15 de octubre de 2026, en 3 canales; ene–sep 2025.", ok)).toEqual([]);
+    expect(cifrasNoVerificadas("Cayó L 25 M.", ok)).toEqual(["25"]);
+    expect(cifrasNoVerificadas("Cayó 20 por ciento.", ok)).toEqual(["20"]);
+    expect(cifrasNoVerificadas("Cayó 12%, unos 3 puntos y 25 millones.", ok)).toEqual(["12", "3", "25"]);
+  });
+
+  it("los códigos de ruta, de producto y los ids no son cifras", () => {
+    const conCodigos = cifrasPermitidas([{ ruta: "105 - EL PARAÍSO", canal: "Mayoreo", variacion: "−L 1.2 M" }, ["Mayor efecto precio: CAFE ORO 400G (1001)."], { id: "c12" }]);
+    expect(cifrasNoVerificadas("Cayó L 105 M.", conCodigos)).toEqual(["105"]);
+    expect(cifrasNoVerificadas("Cayó 1001%.", conCodigos)).toEqual(["1001"]);
+    expect(cifrasNoVerificadas("Cayó L 12 M.", conCodigos)).toEqual(["12"]);
+    // Pero el modelo puede nombrarlos como códigos sin que se tomen por cifras.
+    expect(cifrasNoVerificadas("La ruta 105 - EL PARAÍSO (−L 1.2 M) y CAFE ORO 400G (1001) según c12 [d1].", conCodigos)).toEqual([]);
+    expect(cifrasNoVerificadas("En la ruta 105 cayó L 1.2 M.", conCodigos)).toEqual([]);
+    // El código de una ruta o un producto de las consultas, suelto (caso real: «rutas vecinas (533, 144, 520)»).
+    const rutas = cifrasPermitidas([{ ruta: "533 - PV SRC-LA ENTRADA" }, { ruta: "144 - MAYOREO VALLE-CHOLUTECA" }, { ruta: "520 - WALMART ZN" }, ["CAFE ORO 400G (1001)."]]);
+    expect(cifrasNoVerificadas("El alza simultánea de rutas vecinas (533, 144, 520) sugiere un reacomodo.", rutas)).toEqual([]);
+    expect(cifrasNoVerificadas("Destacan la 533 y la 144, y el producto 1001.", rutas)).toEqual([]);
+    // Un número suelto que no es código de nada sigue sin pasar, y el código no vale como monto ni porcentaje.
+    expect(cifrasNoVerificadas("Rutas vecinas (533, 999).", rutas)).toEqual(["999"]);
+    expect(cifrasNoVerificadas("Subió L 533 M y 144%.", rutas)).toEqual(["533", "144"]);
+    expect(cifrasNoVerificadas("Fueron 520 mil.", rutas)).toEqual(["520"]);
+  });
+
+  it("revisa cada texto por separado (texto e hipótesis)", () => {
+    expect(cifrasNoVerificadas(["La venta cayó 6.9%.", "Posible falta de producto; 12.5% menos visitas."], ok)).toEqual(["12.5"]);
+  });
 });
 
 describe("responder", () => {
@@ -178,6 +244,41 @@ describe("responder", () => {
     const r = await responder("¿Cuánto cayó?", [], ctx(), { apiKey: "test", modelo: "m", fetch });
     expect(r.texto).not.toContain("12.3");
     expect(r.evidencia.advertencias[0]).toMatch(/cifras que no salen de las consultas \(12.3\)/);
+  });
+
+  it("modelo: una cifra con coma decimal correcta no descarta el texto", async () => {
+    const fetch = respuestasModelo([
+      { tool_calls: [{ id: "t1", type: "function", function: { name: "kpi_periodo", arguments: JSON.stringify({ periodo: "2026-09", comparado: "2026-08" }) } }] },
+      { content: JSON.stringify({ texto: "La venta cayó 10,0% (−L 10) contra agosto.", hipotesis: [], visuales: [] }) },
+    ]);
+    const r = await responder("¿Cuánto cayó?", [], ctx(), { apiKey: "test", modelo: "m", fetch });
+    expect(r.modo).toBe("modelo");
+    expect(r.texto).toBe("La venta cayó 10,0% (−L 10) contra agosto.");
+    expect(r.evidencia.advertencias.join(" ")).not.toMatch(/cifras que no salen/);
+  });
+
+  it("modelo: con el signo cambiado se descarta su texto", async () => {
+    const fetch = respuestasModelo([
+      { tool_calls: [{ id: "t1", type: "function", function: { name: "kpi_periodo", arguments: JSON.stringify({ periodo: "2026-09", comparado: "2026-08" }) } }] },
+      { content: JSON.stringify({ texto: "La venta subió 10.0% contra agosto.", hipotesis: [], visuales: [] }) },
+    ]);
+    const r = await responder("¿Cuánto cayó?", [], ctx(), { apiKey: "test", modelo: "m", fetch });
+    expect(r.texto).toMatch(/cayó 10.0%/);
+    expect(r.evidencia.advertencias[0]).toMatch(/cifras que no salen de las consultas \(10.0\)/);
+  });
+
+  it("modelo sin consultar el cubo: una cifra inventada en las hipótesis también descarta la respuesta", async () => {
+    const fetch = respuestasModelo([
+      { content: JSON.stringify({ texto: "La venta va por buen camino.", hipotesis: ["Las promociones subieron la venta 12%."], visuales: [] }) },
+    ]);
+    const r = await responder("¿Cómo vamos?", [], ctx(), { apiKey: "test", modelo: "m", fetch });
+    expect(r.modo).toBe("determinista");
+    expect(r.hipotesis.join(" ")).not.toContain("12%");
+    // Sin cifras en el texto ni en las hipótesis, la lectura del modelo se respeta (hueco 7, abierto a propósito).
+    const sinCifras = respuestasModelo([
+      { content: JSON.stringify({ texto: "Puedo ayudarte a revisar la venta por canal, ruta o marca.", hipotesis: [], visuales: [] }) },
+    ]);
+    expect((await responder("¿Qué puedes hacer?", [], ctx(), { apiKey: "test", modelo: "m", fetch: sinCifras })).modo).toBe("modelo");
   });
 
   it("modelo: si falla la llamada responde en modo determinista", async () => {
