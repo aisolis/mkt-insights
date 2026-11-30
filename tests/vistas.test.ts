@@ -24,6 +24,11 @@ describe("consultaDeVista", () => {
       .toBe("periodo=2026-08&comparar=anio&canal=Mayoreo&marca=ORO");
   });
 
+  it("conserva las secciones elegidas de Inicio, ya limpias; el arreglo de fábrica no se guarda", () => {
+    expect(consultaDeVista("bloques=serie,inventada,indicadores&canal=Mayoreo", periodos, false)).toBe("canal=Mayoreo&bloques=serie%2Cindicadores");
+    expect(consultaDeVista("bloques=indicadores,acumulado,serie,canal,rutas,puente,atipicas&canal=Mayoreo", periodos, false)).toBe("canal=Mayoreo");
+  });
+
   it("acepta la query string con '?' y quita valores vacíos o con solo espacios", () => {
     expect(consultaDeVista("?periodo=2026-09&canal=%20%20&ruta=&producto=1001", periodos, true)).toBe("periodo=2026-09&producto=1001");
   });
@@ -58,6 +63,8 @@ describe("resumenVista y vistaActiva", () => {
   it("describe periodo y filtros en palabras", () => {
     expect(resumenVista("canal=Mayoreo&marca=ORO")).toBe("Último mes · Mayoreo · ORO");
     expect(resumenVista("periodo=2026-08&comparar=anio&producto=1001")).toBe("Ago 2026 · vs. año anterior · Producto 1001");
+    expect(resumenVista("canal=Mayoreo&bloques=serie%2Cindicadores")).toBe("Último mes · Mayoreo · 2 secciones");
+    expect(resumenVista("bloques=serie")).toBe("Último mes · 1 sección");
   });
 
   it("una vista sin periodo coincide con la pantalla en el mes por defecto, no en otro", () => {
@@ -65,6 +72,9 @@ describe("resumenVista y vistaActiva", () => {
     expect(vistaActiva("canal=Mayoreo", "periodo=2026-08&canal=Mayoreo", periodos)).toBe(false);
     expect(vistaActiva("periodo=2026-08&canal=Mayoreo", "canal=Mayoreo&periodo=2026-08", periodos)).toBe(true);
     expect(vistaActiva("canal=Mayoreo", "periodo=2026-09", periodos)).toBe(false);
+    // El arreglo de secciones es parte de la vista: mismos filtros con otras secciones no es la misma.
+    expect(vistaActiva("canal=Mayoreo&bloques=serie", "periodo=2026-09&canal=Mayoreo&bloques=serie", periodos)).toBe(true);
+    expect(vistaActiva("canal=Mayoreo&bloques=serie", "periodo=2026-09&canal=Mayoreo", periodos)).toBe(false);
   });
 });
 

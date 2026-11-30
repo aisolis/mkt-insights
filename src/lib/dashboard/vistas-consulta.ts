@@ -5,7 +5,7 @@
  */
 import { capital, periodoCorto } from "@/lib/format";
 import type { PeriodoMeta } from "@/lib/semantic/contracts";
-import { leerParams, queryString } from "./params";
+import { leerBloques, leerParams, queryString } from "./params";
 
 export const MAX_NOMBRE_VISTA = 60;
 
@@ -39,7 +39,9 @@ export function resumenVista(consulta: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(q.get("periodo") ?? "");
   const partes = [m ? capital(periodoCorto({ anio: +m[1], mes: +m[2] })) : "Último mes"];
   if (q.get("comparar") === "anio") partes.push("vs. año anterior");
-  for (const [k, v] of q) if (k !== "periodo" && k !== "comparar" && v) partes.push(k === "producto" ? `Producto ${v}` : v);
+  for (const [k, v] of q) if (k !== "periodo" && k !== "comparar" && k !== "bloques" && v) partes.push(k === "producto" ? `Producto ${v}` : v);
+  const bloques = leerBloques(q.get("bloques") ?? undefined);
+  if (bloques) partes.push(bloques.length === 1 ? "1 sección" : `${bloques.length} secciones`);
   return partes.join(" · ");
 }
 
