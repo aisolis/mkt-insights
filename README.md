@@ -19,8 +19,29 @@ Ingesta del histórico (G2):
 
 ```sh
 XLSX_PATH="…/Data Historica.xlsx" npm run ingest
-PARITY_DIR="…/marketing/analisis" PARITY_CARGA_ID=<uuid> npm test   # paridad con el perfil en pandas
+PARITY_DIR="…/marketing/analisis" PARITY_CARGA_ID=<uuid> npx vitest run tests/parity.test.ts   # paridad con el perfil en pandas
 ```
+
+La paridad solo corre si la base configurada es local; contra la nube `vitest.config.ts` quita las llaves y la prueba se salta sin fallar. Para comparar a propósito contra la nube (solo lee): `PRUEBAS_PERMITIR_NUBE=1` con ese mismo comando, nunca con `npm test` entero.
+
+## Comprobaciones
+
+Cada PR y cada push a `main` corren en GitHub Actions (`.github/workflows/ci.yml`), con el Node de `.nvmrc`, sin base ni secretos:
+
+```sh
+npm ci
+npx tsc --noEmit
+npm run lint      # eslint sobre todo el repo (src, tests, scripts y configs)
+npm test          # sin base: solo las unitarias; las de integración se saltan
+npm run build     # con variables de Supabase ficticias; no se conecta a nada
+```
+
+En local son los mismos comandos (sin `npm ci` si ya tienes `node_modules`). Qué corre `npm test` depende de `NEXT_PUBLIC_SUPABASE_URL` (de `.env.local` o del entorno):
+
+- **Sin base o con una base en la nube**: solo las unitarias. Las de integración (`describe.skipIf`) aparecen como *skipped*; no es un fallo. Así corre el CI.
+- **Con el Supabase local** (`npm run db:start` y las variables apuntando a él; `supabase status` muestra URL y llaves): además las de integración, que crean y borran usuarios, publican y retiran versiones y reescriben configuración. Por eso nunca corren contra la nube.
+
+`tests/acciones-servidor.test.ts` revisa sin base que cada acción exportada de un archivo `"use server"` empiece llamando a una guarda de `src/lib/auth/acceso.ts` (`requerirAcceso`, `requerirAdmin`…); las de login y 2FA están en su lista de excepciones.
 
 ## Estructura
 
