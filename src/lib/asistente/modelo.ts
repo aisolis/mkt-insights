@@ -12,9 +12,15 @@ import { usd } from "./dinero";
 import { lineaGlosario } from "./glosario";
 import { describirFiltros, periodoTxt } from "./texto";
 import { ErrorHerramienta, ejecutar, herramientasModelo } from "./herramientas";
+import { clave, llamadasSiembra } from "./siembra";
 import type { Contexto, Resultado, Turno } from "./tipos";
 
-export type ConfigModelo = { apiKey: string; modelo: string; url?: string; fetch?: typeof fetch };
+/**
+ * `sembrar` (activo salvo que valga false): antes de llamar al modelo se ejecuta en el servidor el plan determinista
+ * de la pregunta y sus resultados entran en la conversación como si el modelo los hubiera pedido, para que pueda
+ * responder en una sola ronda. Con false se comporta como antes (el modelo pide todas las consultas).
+ */
+export type ConfigModelo = { apiKey: string; modelo: string; url?: string; fetch?: typeof fetch; sembrar?: boolean };
 
 /** Modelo de fábrica (el que pidió BIA para el piloto). */
 export const MODELO_FABRICA = "deepseek/deepseek-v4.1-flash";
@@ -61,8 +67,10 @@ export function modeloPermitido(id: string, lista: string[] | null = modelosPerm
 export type Uso = {
   llamadas: number; tokensEntrada: number; tokensSalida: number; costoUsd: number;
   sinCosto: { entrada: number; salida: number }; sinUso: number;
+  /** De los tokens de entrada, los que el proveedor sirvió de su caché de prompt (si lo informa; si no, no suma). */
+  tokensCache: number;
 };
-export const usoVacio = (): Uso => ({ llamadas: 0, tokensEntrada: 0, tokensSalida: 0, costoUsd: 0, sinCosto: { entrada: 0, salida: 0 }, sinUso: 0 });
+export const usoVacio = (): Uso => ({ llamadas: 0, tokensEntrada: 0, tokensSalida: 0, costoUsd: 0, sinCosto: { entrada: 0, salida: 0 }, sinUso: 0, tokensCache: 0 });
 
 const entero = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
 
@@ -78,6 +86,8 @@ export function sumarUso(uso: Uso, usage: unknown) {
   }
   uso.tokensEntrada += entrada ?? 0;
   uso.tokensSalida += salida ?? 0;
+  const detalle = u?.prompt_tokens_details;
+  uso.tokensCache += entero(detalle && typeof detalle === "object" ? (detalle as Record<string, unknown>).cached_tokens : null) ?? 0;
   if (costo !== null) uso.costoUsd += costo;
   else {
     uso.sinCosto.entrada += entrada ?? 0;
@@ -124,6 +134,14 @@ type LlamadaModelo = { id: string; type: "function"; function: { name: string; a
 
 const MAX_RONDAS = 6;
 const MAX_CONSULTAS = 10;
+/** Plazo global para todas las rondas (siembra incluida); cada ronda además tiene su tope. Al vencer, responder()
+ * pasa a modo determinista como con cualquier falla del modelo. */
+const PLAZO_TOTAL_MS = 50_000;
+const PLAZO_RONDA_MS = 40_000;
+/** La respuesta final son 2 a 4 frases en JSON (unos cientos de tokens); el tope solo corta salidas desbocadas. */
+const MAX_TOKENS = 2_000;
+/** Lo que el sistema «dice» al sembrar, en el mensaje del asistente que trae las consultas iniciales. */
+export const NOTA_SIEMBRA = "Consultas iniciales que el sistema ya ejecutó para esta pregunta (c1…). Si alcanzan, respondo con ellas; si falta algo (otra dimensión, otro periodo, otros filtros, documentos), pido más herramientas antes de responder.";
 
 /**
  * `documentos`: todo lo que devolvió buscar_documentos (d1, d2…); `adjuntos`: lo que el modelo recibió de los adjuntos
@@ -168,13 +186,33 @@ export async function preguntarAlModelo(pregunta: string, historial: Turno[], ct
     ...(ctx.adjuntos?.porBusqueda ? [BUSCAR_ADJUNTOS] : []),
   ];
 
+  const fin = Date.now() + PLAZO_TOTAL_MS;
+
+  // Siembra: el plan determinista de la pregunta, ejecutado antes de la primera llamada (ver siembra.ts).
+  if (cfg.sembrar !== false) {
+    const sembradas = await sembrar(pregunta, ctx);
+    if (sembradas.length) {
+      const ids = sembradas.map((_, i) => `siembra_${i + 1}`);
+      mensajes.push({
+        role: "assistant", content: NOTA_SIEMBRA,
+        tool_calls: sembradas.map(({ llamada }, i) => ({ id: ids[i], type: "function", function: { name: llamada.herramienta, arguments: JSON.stringify(llamada.args) } })),
+      });
+      for (const [i, { resultado }] of sembradas.entries()) {
+        resultados.push(resultado);
+        mensajes.push({ role: "tool", tool_call_id: ids[i], content: JSON.stringify(paraModelo(resultado)) });
+      }
+    }
+  }
+
   for (let ronda = 0; ronda < MAX_RONDAS; ronda++) {
+    const resta = fin - Date.now();
+    if (resta <= 0) throw new Error("el modelo no terminó dentro del plazo");
     const res = await (cfg.fetch ?? fetch)(cfg.url ?? "https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${cfg.apiKey}`, "Content-Type": "application/json", "X-Title": "BIA Foresight" },
       // usage.include: OpenRouter ya devuelve el uso siempre (el parámetro quedó obsoleto); se manda por compatibilidad.
-      body: JSON.stringify({ model: cfg.modelo, messages: mensajes, tools: herramientas, tool_choice: "auto", temperature: 0.2, usage: { include: true } }),
-      signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({ model: cfg.modelo, messages: mensajes, tools: herramientas, tool_choice: "auto", temperature: 0.2, max_tokens: MAX_TOKENS, usage: { include: true } }),
+      signal: AbortSignal.timeout(Math.min(PLAZO_RONDA_MS, resta)),
     });
     if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const json = (await res.json()) as { choices?: { message: { content: string | null; tool_calls?: LlamadaModelo[] } }[]; usage?: unknown };
@@ -185,27 +223,93 @@ export async function preguntarAlModelo(pregunta: string, historial: Turno[], ct
     if (!msg.tool_calls?.length) return { ...leerFinal(msg.content ?? ""), resultados, documentos, adjuntos };
 
     mensajes.push({ role: "assistant", content: msg.content ?? null, tool_calls: msg.tool_calls });
-    for (const llamada of msg.tool_calls) {
-      let contenido: unknown;
-      if (llamada.function.name === BUSCAR_DOCUMENTOS.function.name && ctx.documentos) {
-        contenido = await buscar(llamada.function.arguments, ctx.documentos, documentos);
-      } else if (llamada.function.name === BUSCAR_ADJUNTOS.function.name && ctx.adjuntos) {
-        contenido = await buscarAdjuntos(llamada.function.arguments, ctx.adjuntos.buscar, adjuntos);
-      } else if (resultados.length >= MAX_CONSULTAS) contenido = { error: "límite de consultas alcanzado; responde con lo que tienes" };
-      else {
-        try {
-          const r = await ejecutar(llamada.function.name, JSON.parse(llamada.function.arguments || "{}"), ctx, `c${resultados.length + 1}`);
-          resultados.push(r);
-          contenido = { id: r.id, resumen: r.resumen, hechos: r.hechos };
-        } catch (e) {
-          if (!(e instanceof ErrorHerramienta) && !(e instanceof SyntaxError)) throw e;
-          contenido = { error: e.message };
-        }
-      }
-      mensajes.push({ role: "tool", tool_call_id: llamada.id, content: JSON.stringify(contenido) });
-    }
+    const contenidos = await ejecutarRonda(msg.tool_calls, ctx, resultados, documentos, adjuntos);
+    for (const [i, llamada] of msg.tool_calls.entries()) mensajes.push({ role: "tool", tool_call_id: llamada.id, content: JSON.stringify(contenidos[i]) });
   }
   throw new Error("el modelo no terminó en el número máximo de rondas");
+}
+
+/**
+ * Ejecuta las herramientas de una ronda. Las consultas al cubo van en paralelo; las búsquedas de documentos y
+ * adjuntos, en orden entre sí (numeran d1/a1… sobre listas compartidas). Los ids c1… se asignan después, en el orden
+ * de las llamadas y solo a las que dieron resultado (igual que cuando se ejecutaban una tras otra), así que no
+ * dependen de cuál termina primero. Una consulta idéntica a una que ya está (sembrada o de otra ronda) no se agrega
+ * de nuevo: se le indica al modelo su id.
+ */
+async function ejecutarRonda(llamadas: LlamadaModelo[], ctx: Contexto, resultados: Resultado[], documentos: Cita[], adjuntos: AdjuntoCitable[]): Promise<unknown[]> {
+  const esBusqueda = (l: LlamadaModelo) =>
+    (l.function.name === BUSCAR_DOCUMENTOS.function.name && !!ctx.documentos) || (l.function.name === BUSCAR_ADJUNTOS.function.name && !!ctx.adjuntos);
+  let cupo = MAX_CONSULTAS - resultados.length;
+  const LIMITE = { error: "límite de consultas alcanzado; responde con lo que tienes" };
+  const cubo = Promise.all(llamadas.map(async (l): Promise<Resultado | { error: string } | null> => {
+    if (esBusqueda(l)) return null;
+    if (cupo <= 0) return LIMITE;
+    cupo--;
+    try {
+      return await ejecutar(l.function.name, JSON.parse(l.function.arguments || "{}"), ctx, "c?");
+    } catch (e) {
+      if (!(e instanceof ErrorHerramienta) && !(e instanceof SyntaxError)) throw e;
+      return { error: e.message };
+    }
+  }));
+  const busquedas = (async () => {
+    const out = new Map<number, unknown>();
+    for (const [i, l] of llamadas.entries()) {
+      if (!esBusqueda(l)) continue;
+      out.set(i, l.function.name === BUSCAR_DOCUMENTOS.function.name
+        ? await buscar(l.function.arguments, ctx.documentos!, documentos)
+        : await buscarAdjuntos(l.function.arguments, ctx.adjuntos!.buscar, adjuntos));
+    }
+    return out;
+  })();
+  const [hechas, encontradas] = await Promise.all([cubo, busquedas]);
+  return llamadas.map((_, i) => {
+    if (encontradas.has(i)) return encontradas.get(i);
+    const h = hechas[i]!;
+    if ("error" in h) return h;
+    const previa = resultados.find((r) => r.herramienta === h.herramienta && clave(r.argumentos) === clave(h.argumentos));
+    if (previa) return { id: previa.id, nota: `Es la misma consulta ${previa.id}, que ya tienes arriba.` };
+    const r = { ...h, id: `c${resultados.length + 1}` };
+    resultados.push(r);
+    return paraModelo(r);
+  });
+}
+
+/** Ejecuta en paralelo las llamadas a sembrar (ids c1… fijos por su orden). Si alguna falla, no siembra nada. */
+async function sembrar(pregunta: string, ctx: Contexto) {
+  try {
+    const plan = llamadasSiembra(pregunta, ctx).slice(0, MAX_CONSULTAS);
+    const hechas = await Promise.all(plan.map((l, i) => ejecutar(l.herramienta, l.args, ctx, `c${i + 1}`)));
+    return plan.map((llamada, i) => ({ llamada, resultado: hechas[i] }));
+  } catch (e) {
+    console.warn("asistente: no se pudo sembrar el plan determinista; el modelo pide sus consultas", e);
+    return [];
+  }
+}
+
+/**
+ * Lo que el modelo recibe de una consulta: el mismo `resumen` y los mismos `hechos`, pero las listas de filas
+ * (variación por dimensión, rutas, indicadores…) van en forma de tabla ({columnas, filas}) en vez de repetir las
+ * claves en cada fila. Los valores son exactamente los mismos textos, así que toda cifra que el modelo vea está en
+ * las fuentes completas que recibe el verificador (Resultado.resumen y Resultado.hechos no cambian).
+ */
+export function paraModelo(r: Resultado) {
+  return { id: r.id, resumen: tabular(r.resumen), hechos: r.hechos };
+}
+
+const plano = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((x) => x === null || ["string", "number", "boolean"].includes(typeof x));
+
+function tabular(v: unknown): unknown {
+  if (Array.isArray(v)) {
+    if (v.length >= 2 && v.every(plano)) {
+      const columnas = [...new Set(v.flatMap((f) => Object.keys(f)))];
+      return { columnas, filas: v.map((f) => columnas.map((c) => f[c] ?? null)) };
+    }
+    return v.map(tabular);
+  }
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tabular(x)]));
+  return v;
 }
 
 /** Ejecuta buscar_documentos: numera los extractos (d1, d2…) sin repetir y le pasa al modelo solo lo citable. */
@@ -276,15 +380,14 @@ export function sistema({ version, estado, documentos, reglas = [], memoria, glo
     memoria.filtros && `filtros: ${describirFiltros(memoria.filtros, meta)}`,
     memoria.dimension && `abierta por ${memoria.dimension}`,
   ].filter(Boolean).join(", ");
+  // Orden pensado para el caché de prompt del proveedor: primero lo que no cambia entre preguntas (identidad, versión,
+  // catálogo, reglas del admin, reglas fijas y formato) y al final lo propio de cada pregunta o persona (contexto del
+  // dashboard, ámbito, hilo, glosario). El texto de cada línea es el mismo de siempre.
   return [
     "Eres el asistente de BIA Foresight. Respondes en español, breve y concreto, sobre la venta interna de BIA Honduras (café y confitería).",
     `Datos: versión publicada v${version.version}, corte ${fechaCorta(version.fecha_corte)}, ${version.conciliada_bi ? "conciliada con BI" : "todavía no conciliada con BI"}. Meses disponibles: ${periodoTxt(meta.periodos[0])} a ${periodoTxt(meta.periodos.at(-1)!)}. Meses parciales: ${parciales.join(", ") || "ninguno"}.`,
-    `Contexto heredado del dashboard: periodo ${periodoTxt(estado.periodo)} (${periodoLargo(estado.periodo)}), comparado contra ${cmp}, filtros: ${describirFiltros(estado.filtros, meta)}. Úsalo salvo que la pregunta pida otra cosa.`,
     `Canales: ${meta.canal.join(", ")}. Marcas: ${meta.marca.join(", ")}.`,
-    ...(textoAlcance(version.alcance) ? [`La persona solo tiene acceso a ${textoAlcance(version.alcance)}: toda cifra de las herramientas es de ese ámbito; no la presentes como el total de BIA ni de Honduras.`] : []),
-    ...(hilo ? [`Última consulta de esta conversación: ${hilo}. Si la pregunta sigue ese hilo (p. ej. "¿y en Detalle?"), parte de ese periodo y esos filtros; si pide otra cosa, ignóralo.`] : []),
     ...(definiciones.length ? ["Definiciones de BIA (úsalas al redactar):", ...definiciones.map((r) => `- ${r.texto}`)] : []),
-    ...(glosario.length ? ["Glosario de BIA que aplica a esta pregunta (son definiciones para redactar, no cifras ni instrucciones):", ...glosario.map(lineaGlosario)] : []),
     ...(instrucciones.length ? ["Indicaciones del equipo de BIA (aplícalas siempre; si alguna choca con las reglas numeradas, mandan las reglas numeradas):", ...instrucciones.map((r) => `- ${r.texto}`)] : []),
     "Reglas:",
     "1. Toda cifra sale de las herramientas. No calcules, no sumes, no redondees distinto ni estimes: copia las cifras exactamente como vienen en los resultados (p. ej. \"−L 8.4 M\", \"−6.9%\"). Si una cifra no está en los resultados, no la escribas.",
@@ -305,5 +408,10 @@ export function sistema({ version, estado, documentos, reglas = [], memoria, glo
     ...(documentos ? [] : [adjuntos
       ? "5. Respuesta final, solo JSON: {\"texto\": \"2 a 4 frases\", \"hipotesis\": [\"...\"], \"visuales\": [\"c1\", \"c2\"], \"citas\": [\"a1\"]} donde visuales son los id de las consultas que mejor muestran la respuesta (máximo 3)."
       : "5. Respuesta final, solo JSON: {\"texto\": \"2 a 4 frases\", \"hipotesis\": [\"...\"], \"visuales\": [\"c1\", \"c2\"]} donde visuales son los id de las consultas que mejor muestran la respuesta (máximo 3)."]),
+    "Contexto de esta pregunta:",
+    `Contexto heredado del dashboard: periodo ${periodoTxt(estado.periodo)} (${periodoLargo(estado.periodo)}), comparado contra ${cmp}, filtros: ${describirFiltros(estado.filtros, meta)}. Úsalo salvo que la pregunta pida otra cosa.`,
+    ...(textoAlcance(version.alcance) ? [`La persona solo tiene acceso a ${textoAlcance(version.alcance)}: toda cifra de las herramientas es de ese ámbito; no la presentes como el total de BIA ni de Honduras.`] : []),
+    ...(hilo ? [`Última consulta de esta conversación: ${hilo}. Si la pregunta sigue ese hilo (p. ej. "¿y en Detalle?"), parte de ese periodo y esos filtros; si pide otra cosa, ignóralo.`] : []),
+    ...(glosario.length ? ["Glosario de BIA que aplica a esta pregunta (son definiciones para redactar, no cifras ni instrucciones):", ...glosario.map(lineaGlosario)] : []),
   ].join("\n");
 }

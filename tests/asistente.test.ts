@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { fueraDeAlcance } from "@/lib/asistente/alcance";
 import { interpretar, llamadas } from "@/lib/asistente/determinista";
 import { ejecutar, ErrorHerramienta, herramientasModelo } from "@/lib/asistente/herramientas";
+import { paraModelo, preguntarAlModelo, usoVacio } from "@/lib/asistente/modelo";
 import { responder } from "@/lib/asistente/responder";
+import { llamadasSiembra } from "@/lib/asistente/siembra";
 import type { Contexto, Fuente } from "@/lib/asistente/tipos";
 import { cifrasNoVerificadas, cifrasPermitidas } from "@/lib/asistente/verificar";
 import type { Encontrado } from "@/lib/conocimiento/tipos";
@@ -225,7 +227,8 @@ describe("responder", () => {
       { tool_calls: [{ id: "t1", type: "function", function: { name: "variacion_por_dimension", arguments: JSON.stringify({ dimension: "canal", periodo: "2026-09", comparado: "2026-08" }) } }] },
       { content: JSON.stringify({ texto: "La caída se concentra en Mayoreo (−L 8, 80.0% de la variación).", hipotesis: ["Menos rotación en mayoristas."], visuales: ["c1"] }) },
     ]);
-    const r = await responder("¿Dónde cae?", [], ctx(), { apiKey: "test", modelo: "m", fetch });
+    // Sin siembra: aquí se prueba el protocolo de herramientas tal cual (ids c1… en el orden en que el modelo las pide).
+    const r = await responder("¿Dónde cae?", [], ctx(), { apiKey: "test", modelo: "m", fetch, sembrar: false });
     expect(r.modo).toBe("modelo");
     expect(r.texto).toBe("La caída se concentra en Mayoreo (−L 8, 80.0% de la variación).");
     expect(r.visuales[0]).toMatchObject({ tipo: "variacion" });
@@ -295,6 +298,151 @@ function respuestasModelo(mensajes: { content?: string; tool_calls?: unknown[] }
   return vi.fn<typeof fetch>(async () =>
     Response.json({ choices: [{ message: { content: mensajes[i]?.content ?? null, tool_calls: mensajes[i++]?.tool_calls } }] }));
 }
+
+type MensajeEnviado = { role: string; content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[]; tool_call_id?: string };
+const enviados = (fetch: ReturnType<typeof respuestasModelo>, llamada: number): MensajeEnviado[] =>
+  JSON.parse((fetch.mock.calls[llamada][1] as RequestInit).body as string).messages;
+const llamadaA = (id: string, name: string, args: object) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
+
+describe("siembra del plan determinista (una sola ronda)", () => {
+  it("el modelo recibe las consultas del plan en el primer mensaje y responde en una ronda", async () => {
+    const plan = llamadas(interpretar("¿Dónde se concentra la caída?", ctx()));
+    const fetch = respuestasModelo([
+      { content: JSON.stringify({ texto: "La venta cayó 10.0% y la caída se concentra en Mayoreo (−L 8).", hipotesis: [], visuales: ["c3"] }) }, // c3 = variación por canal
+
+    ]);
+    const uso = usoVacio();
+    const r = await responder("¿Dónde se concentra la caída?", [], ctx(), { apiKey: "test", modelo: "m", fetch }, { uso });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(uso.llamadas).toBe(1);
+    expect(r.modo).toBe("modelo");
+    expect(r.texto).toContain("Mayoreo");
+    // Las consultas sembradas son las del plan determinista, en su orden, y quedan en la evidencia y en la bitácora.
+    expect(r.consultas.map((c) => c.herramienta)).toEqual(plan.map((l) => l.herramienta));
+    expect(r.consultas.map((c) => c.id)).toEqual(plan.map((_, i) => `c${i + 1}`));
+    expect(r.visuales[0]).toMatchObject({ tipo: "variacion" });
+    expect(r.evidencia.cobertura).toBe("2/2 rutas con venta en el periodo");
+    // Formato de un resultado de herramienta: un mensaje del asistente con tool_calls y un mensaje tool por cada uno.
+    const m = enviados(fetch, 0);
+    expect(m.map((x) => x.role)).toEqual(["system", "user", "assistant", ...plan.map(() => "tool")]);
+    expect(m[2].content).toMatch(/pido más herramientas/); // el modelo sabe que puede pedir más
+    expect(m[2].tool_calls!.map((t) => t.function.name)).toEqual(plan.map((l) => l.herramienta));
+    expect(m.slice(3).map((t) => JSON.parse(t.content!).id)).toEqual(plan.map((_, i) => `c${i + 1}`));
+    expect(m.slice(3).map((t) => t.tool_call_id)).toEqual(m[2].tool_calls!.map((t) => t.id));
+  });
+
+  it("con sembrar: false se comporta como antes", async () => {
+    const fetch = respuestasModelo([
+      { tool_calls: [llamadaA("t1", "kpi_periodo", { periodo: "2026-09", comparado: "2026-08" })] },
+      { content: JSON.stringify({ texto: "La venta cayó 10.0%.", hipotesis: [], visuales: ["c1"] }) },
+    ]);
+    const r = await responder("¿Dónde se concentra la caída?", [], ctx(), { apiKey: "test", modelo: "m", fetch, sembrar: false });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(enviados(fetch, 0).map((x) => x.role)).toEqual(["system", "user"]);
+    expect(r.consultas.map((c) => [c.id, c.herramienta])).toEqual([["c1", "kpi_periodo"]]);
+  });
+
+  it("una pregunta bloqueada no siembra ni llama al modelo", async () => {
+    const kpi = vi.spyOn(fuente, "kpiPeriodo");
+    const fetch = respuestasModelo([]);
+    const r = await responder("¿Cuál es el market share de ORO en septiembre?", [], ctx(), { apiKey: "test", modelo: "m", fetch });
+    expect(r).toMatchObject({ estado: "fuera_de_alcance", consultas: [] });
+    expect(kpi).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it("el modelo puede pedir una consulta más: se suma con el id siguiente; una repetida no se duplica", async () => {
+    const fetch = respuestasModelo([
+      { tool_calls: [
+        llamadaA("t1", "variacion_por_dimension", { dimension: "canal", periodo: "2026-09", comparado: "2026-08" }),
+        llamadaA("t2", "kpi_periodo", { comparado: "2026-08", periodo: "2026-09", filtros: {} }), // la sembrada, con otro orden de claves
+      ] },
+      { content: JSON.stringify({ texto: "En septiembre 2026 la venta neta fue L 90; por canal manda Mayoreo.", hipotesis: [], visuales: ["c2"] }) },
+    ]);
+    const r = await responder("¿Cuánto vendimos en septiembre 2026?", [], ctx(), { apiKey: "test", modelo: "m", fetch });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(r.consultas.map((c) => [c.id, c.herramienta])).toEqual([["c1", "kpi_periodo"], ["c2", "variacion_por_dimension"]]);
+    const respuestas = enviados(fetch, 1).filter((x) => x.role === "tool").slice(-2).map((x) => JSON.parse(x.content!));
+    expect(respuestas[0].id).toBe("c2");
+    expect(respuestas[1]).toEqual({ id: "c1", nota: expect.stringMatching(/misma consulta c1/) });
+    expect(r.visuales[0]).toMatchObject({ tipo: "variacion" });
+  });
+
+  it("si el plan determinista falla, no siembra y todo sigue como sin siembra", async () => {
+    const fetch = respuestasModelo([{ content: JSON.stringify({ texto: "No hay datos de marzo 2024 en esta versión.", hipotesis: [], visuales: [] }) }]);
+    const r = await responder("¿Cuánto vendimos en marzo 2024?", [], ctx(), { apiKey: "test", modelo: "m", fetch });
+    expect(enviados(fetch, 0).map((x) => x.role)).toEqual(["system", "user"]);
+    expect(r.consultas).toEqual([]);
+  });
+
+  it("decide cuándo sembrar: ventas sí; charla, documentos, adjuntos o un hilo que se apartó del dashboard, no", () => {
+    expect(llamadasSiembra("¿Qué productos cayeron más en Mayoreo?", ctx()).map((l) => l.herramienta)).toEqual(["kpi_periodo", "variacion_por_dimension"]);
+    expect(llamadasSiembra("¿Cómo va el acumulado del año?", ctx()).map((l) => l.herramienta)).toEqual(["acumulado_anio"]);
+    expect(llamadasSiembra("¿y en Detalle?", ctx()).length).toBeGreaterThan(0); // nombra un canal
+    expect(llamadasSiembra("¿Qué puedes hacer?", ctx())).toEqual([]);
+    expect(llamadasSiembra("¿Qué dice el estudio sobre la venta en Mayoreo?", ctx())).toEqual([]);
+    const conAdjunto: Contexto = { ...ctx(), adjuntos: { ids: ["a"], nombres: ["minuta.txt"], directos: [], porBusqueda: true, buscar: async () => [] } };
+    expect(llamadasSiembra("¿Cuánto vendimos según la minuta?", conAdjunto)).toEqual([]);
+    expect(llamadasSiembra("¿Cuánto vendimos en septiembre?", conAdjunto).length).toBe(1);
+    // Hilo: si la última consulta usó otro periodo o filtros que el dashboard, el intérprete no lo sabe leer: no siembra.
+    const hiloAgosto: Contexto = { ...ctx(), memoria: { periodo: { anio: 2026, mes: 8 }, comparado: { anio: 2026, mes: 7 }, filtros: {} } };
+    expect(llamadasSiembra("¿y por marca?", hiloAgosto)).toEqual([]);
+    const hiloIgual: Contexto = { ...ctx(), memoria: { periodo: { anio: 2026, mes: 9 }, comparado: { anio: 2026, mes: 8 }, filtros: {} } };
+    expect(llamadasSiembra("¿y por marca?", hiloIgual).length).toBeGreaterThan(0);
+  });
+});
+
+describe("rondas del modelo: paralelo y compacto", () => {
+  it("ejecuta en paralelo y asigna ids en el orden de las llamadas, no en el que terminan", async () => {
+    let enVuelo = 0, maximo = 0;
+    const lento = <T,>(ms: number, v: T) => async () => { enVuelo++; maximo = Math.max(maximo, enVuelo); await new Promise((r) => setTimeout(r, ms)); enVuelo--; return v; };
+    const f: Fuente = {
+      ...fuente,
+      variacionPorDimension: lento(40, await fuente.variacionPorDimension({} as never)),
+      kpiPeriodo: lento(5, await fuente.kpiPeriodo({} as never)),
+      topContribuyentes: lento(20, await fuente.topContribuyentes({} as never)),
+    };
+    const fetch = respuestasModelo([
+      { tool_calls: [
+        llamadaA("t1", "variacion_por_dimension", { dimension: "canal", periodo: "2026-09", comparado: "2026-08" }),
+        llamadaA("t2", "kpi_periodo", { periodo: "2024-01", comparado: "2026-08" }), // falla: no gasta id
+        llamadaA("t3", "kpi_periodo", { periodo: "2026-09", comparado: "2026-08" }),
+        llamadaA("t4", "top_rutas", { periodo: "2026-09", comparado: "2026-08" }),
+      ] },
+      { content: JSON.stringify({ texto: "La venta cayó 10.0%.", hipotesis: [], visuales: [] }) },
+    ]);
+    const salida = await preguntarAlModelo("¿Dónde cae?", [], { ...ctx(), fuente: f }, { apiKey: "test", modelo: "m", fetch, sembrar: false });
+    expect(maximo).toBeGreaterThan(1);
+    expect(salida.resultados.map((r) => [r.id, r.herramienta])).toEqual([["c1", "variacion_por_dimension"], ["c2", "kpi_periodo"], ["c3", "top_rutas"]]);
+    const tools = enviados(fetch, 1).filter((x) => x.role === "tool");
+    expect(tools.map((t) => t.tool_call_id)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(tools.map((t) => JSON.parse(t.content!).id ?? "error")).toEqual(["c1", "error", "c2", "c3"]);
+  });
+
+  it("al modelo le llega la versión compacta; el verificador sigue con resumen y hechos completos", async () => {
+    const fetch = respuestasModelo([
+      { tool_calls: [llamadaA("t1", "variacion_por_dimension", { dimension: "canal", periodo: "2026-09", comparado: "2026-08" })] },
+      // "L 68" (venta anterior de Mayoreo) solo está en una fila del resumen, no en los hechos.
+      { content: JSON.stringify({ texto: "Mayoreo pasó de L 68 a L 60 (−L 8).", hipotesis: [], visuales: ["c1"] }) },
+    ]);
+    const c = ctx();
+    const r = await responder("¿Dónde cae?", [], c, { apiKey: "test", modelo: "m", fetch, sembrar: false });
+    const recibido = JSON.parse(enviados(fetch, 1).at(-1)!.content!);
+    expect(recibido.resumen.mayores_caidas).toEqual({
+      columnas: ["valor", "actual", "anterior", "variacion", "variacion_pct", "participacion_en_variacion"],
+      filas: [["Mayoreo", "L 60", "L 68", "−L 8", "−11.8%", "80.0%"], ["Detalle", "L 20", "L 23", "−L 3", "−13.0%", "30.0%"]],
+    });
+    expect(recibido.hechos).toEqual((await ejecutar("variacion_por_dimension", { dimension: "canal", periodo: "2026-09", comparado: "2026-08" }, c, "c1")).hechos);
+    // La fuente completa (objetos con sus claves) es la que guarda la consulta y la que ve el verificador.
+    const completo = await ejecutar("variacion_por_dimension", { dimension: "canal", periodo: "2026-09", comparado: "2026-08" }, c, "c1");
+    expect(paraModelo(completo)).toEqual({ id: "c1", resumen: expect.objectContaining({ mayores_caidas: recibido.resumen.mayores_caidas }), hechos: completo.hechos });
+    expect((completo.resumen as { mayores_caidas: object[] }).mayores_caidas[0]).toMatchObject({ valor: "Mayoreo", anterior: "L 68" });
+    expect(r.modo).toBe("modelo");
+    expect(r.texto).toBe("Mayoreo pasó de L 68 a L 60 (−L 8).");
+    expect(r.evidencia.advertencias.join(" ")).not.toMatch(/cifras que no salen/);
+  });
+});
 
 describe("documentos autorizados (G6)", () => {
   const encontrado = (over: Partial<Encontrado> = {}): Encontrado => ({

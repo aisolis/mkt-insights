@@ -18,6 +18,12 @@ import type { Contexto } from "@/lib/asistente/tipos";
 import { buscarDocumentos } from "@/lib/conocimiento/servidor";
 import * as fuente from "@/lib/semantic/queries";
 
+/**
+ * Tope de la función en la plataforma (segundos). El modelo tiene un plazo global de 50 s para todas sus rondas
+ * (modelo.ts) y, si vence, se responde en modo determinista; esto deja margen para eso y para la bitácora.
+ */
+export const maxDuration = 90;
+
 const Entrada = z.object({
   pregunta: z.string().trim().min(2).max(500),
   /**
