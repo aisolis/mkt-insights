@@ -1,5 +1,6 @@
 import { registrarEvento } from "@/lib/auditoria";
 import { accesoApiPlus } from "@/lib/auth/acceso";
+import { celdaCsv } from "@/lib/csv";
 import { leerParams, periodoComparado } from "@/lib/dashboard/params";
 import { consultasClientesSesion, ESTADOS_CLIENTE, leerEstadoCliente } from "@/lib/semantic/clientes";
 import { versionVigente } from "@/lib/semantic/queries";
@@ -40,8 +41,4 @@ export async function GET(request: Request) {
 }
 
 /** Comillas cuando hace falta y, como el CSV se abre en Excel, sin fórmulas: un nombre que empiece con = + - @ va con '. */
-const csv = (v: string) => {
-  // Solo las cifras completas (signo, dígitos y punto) se dejan sin ' para que Excel las lea como números.
-  const s = /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? `'${v}` : v;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
+const csv = celdaCsv;

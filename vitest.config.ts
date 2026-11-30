@@ -4,6 +4,20 @@ import { defineConfig } from "vitest/config";
 
 config({ path: [".env.local", ".env"], quiet: true });
 
+/**
+ * Las pruebas de integración crean y borran usuarios, publican y retiran versiones y reescriben configuración. Solo
+ * deben correr contra un Supabase local. `.env.local` puede apuntar a la nube, así que si la URL no es local se quitan
+ * las llaves: esas pruebas se saltan solas (`describe.skipIf`) y corren únicamente las que no tocan la base.
+ * Las variables quedan vacías, no borradas, para que un `dotenv` posterior (algunas pruebas lo cargan) no las reponga.
+ * Para correrlas a propósito contra otra base: PRUEBAS_PERMITIR_NUBE=1.
+ */
+const destino = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+const esLocal = !destino || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/.test(destino);
+if (!esLocal && process.env.PRUEBAS_PERMITIR_NUBE !== "1") {
+  for (const k of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_DB_URL", "OPENROUTER_API_KEY"]) process.env[k] = "";
+  console.warn("\n[pruebas] La base configurada no es local: se saltan las pruebas de integración. Usa `supabase start` y variables locales para correrlas.\n");
+}
+
 const alias = { "@": fileURLToPath(new URL("./src", import.meta.url)) };
 
 /**
