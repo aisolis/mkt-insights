@@ -88,6 +88,21 @@ describe.skipIf(!url || !anon || !service)("clientes por estado (solo Plus)", ()
       ]);
     }, LENTO);
 
+    it("la vista (una sola lectura) trae el mismo resumen y la misma lista que las dos funciones por separado", async () => {
+      const q = crearConsultasClientes(rpcDe(svc));
+      for (const [filtros, estado, desplazamiento] of [[{}, "activos", 0], [{ canal }, "perdidos", 20], [{}, "en_riesgo", 0]] as const) {
+        const base = { version, periodo, comparar: cmp, filtros };
+        const [vista, resumen, lista] = await Promise.all([
+          q.clientesVista({ ...base, estado, limite: 20, desplazamiento }),
+          q.clientesResumen(base),
+          q.clientesLista({ ...base, estado, limite: 20, desplazamiento }),
+        ]);
+        expect(vista.resumen).toEqual(resumen);
+        expect(vista.lista).toEqual(lista);
+      }
+      expect((await svc.schema("ventas").rpc("clientes_vista", { p_version: version, p_anio: periodo.anio, p_mes: periodo.mes, p_anio_cmp: cmp.anio, p_mes_cmp: cmp.mes, p_estado: "inventado" })).error?.message).toMatch(/estado no permitido/);
+    }, LENTO);
+
     it("las listas cuadran con los conteos, se paginan y vienen ordenadas", async () => {
       const q = crearConsultasClientes(rpcDe(svc));
       const base = { version, periodo, comparar: cmp, filtros: {} };
@@ -194,6 +209,7 @@ describe.skipIf(!url || !anon || !service)("clientes por estado (solo Plus)", ()
       const sb = createClient(url!, anon!, opciones);
       expect((await sb.schema("ventas").rpc("clientes_resumen", args())).error).not.toBeNull();
       expect((await sb.schema("ventas").rpc("clientes_lista", { ...args(), p_estado: "perdidos" })).error).not.toBeNull();
+      expect((await sb.schema("ventas").rpc("clientes_vista", args())).error).not.toBeNull();
     });
 
     it("Estándar con 2FA: acceso denegado, aunque sí lee los agregados del dashboard", async () => {
@@ -202,6 +218,7 @@ describe.skipIf(!url || !anon || !service)("clientes por estado (solo Plus)", ()
       expect(r.error?.message).toMatch(/requiere perfil Plus/);
       const l = await sb.schema("ventas").rpc("clientes_lista", { ...args(), p_estado: "perdidos" });
       expect(l.error?.message).toMatch(/requiere perfil Plus/);
+      expect((await sb.schema("ventas").rpc("clientes_vista", args())).error?.message).toMatch(/requiere perfil Plus/);
       expect((await sb.schema("ventas").rpc("kpi_periodo", args())).error).toBeNull();
     }, LENTO);
 
@@ -216,6 +233,11 @@ describe.skipIf(!url || !anon || !service)("clientes por estado (solo Plus)", ()
       expect(dePlus.estados).toEqual(deSvc.estados);
       expect(lista.filas.length).toBeGreaterThan(0);
       expect((await sb.schema("interno").rpc("clientes_resumen", args())).error).not.toBeNull();
+      // La vista de la pantalla: Plus la lee; la interna no se puede llamar.
+      const vista = await crearConsultasClientes(rpcDe(sb)).clientesVista({ ...base, estado: "perdidos", limite: 5 });
+      expect(vista.resumen.estados).toEqual(deSvc.estados);
+      expect(vista.lista.filas).toEqual(lista.filas);
+      expect((await sb.schema("interno").rpc("clientes_vista", args())).error).not.toBeNull();
     }, LENTO);
   });
 });
