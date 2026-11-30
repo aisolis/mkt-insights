@@ -4,11 +4,11 @@
  * Deja la base como estaba. Se salta si no hay service_role (CI sin base).
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { alertasCarga, esParcial } from "@/lib/cargas/alertas";
 import { camposVacios, ENCABEZADOS_CUBO } from "@/lib/cargas/columnas";
 import { mesesParaAlertas } from "@/lib/cargas/composicion";
-import { cerrarPorMeses, ejecutarCarga, procesarCarga } from "@/lib/cargas/ingesta";
+import { cerrarPorMeses, ejecutarCarga, fallarCarga, procesarCarga } from "@/lib/cargas/ingesta";
 import { BUCKET_CARGAS, MIME_XLSX, type Mes } from "@/lib/cargas/tipos";
 import { dias, xlsxDePrueba } from "./xlsx-prueba";
 
@@ -56,6 +56,85 @@ describe("alertas de carga", () => {
 
   it("archivo con toda la historia: lo avisa", () => {
     expect(alertasCarga(vigente, vigente, hoy).some((x) => /reemplaza toda la historia/.test(x.texto))).toBe(true);
+  });
+});
+
+type Respuesta = { data?: unknown; error?: { message: string } | null };
+
+/**
+ * Cliente de Supabase simulado: cada consulta responde según «tabla.método» (el primer método tras from: select,
+ * update, delete…) o el nombre de la RPC; una lista se consume en orden. Los filtros se aceptan y se anotan en `pasos`.
+ */
+function clienteFalso(respuestas: Record<string, Respuesta | Respuesta[]>, storage?: { download: () => Promise<unknown> }) {
+  const pasos: string[] = [];
+  const responder = (clave: string) => {
+    const r = respuestas[clave];
+    const una = Array.isArray(r) ? r.shift() : r;
+    if (!una) throw new Error(`consulta sin respuesta simulada: ${clave}`);
+    return { data: null, error: null, ...una };
+  };
+  const cadena = (base: string): unknown => {
+    let clave: string | null = null;
+    const q: unknown = new Proxy({}, {
+      get: (_, p) => {
+        if (p === "then") return (ok: (v: unknown) => unknown, mal: (e: unknown) => unknown) => Promise.resolve().then(() => responder(clave ?? base)).then(ok, mal);
+        return (...args: unknown[]) => { clave ??= `${base}.${String(p)}`; pasos.push(`${base}.${String(p)}(${args.map((a) => JSON.stringify(a)).join(", ")})`); return q; };
+      },
+    });
+    return q;
+  };
+  const esquema = { from: (t: string) => cadena(t), rpc: (f: string) => { pasos.push(`rpc ${f}`); return Promise.resolve().then(() => responder(f)); } };
+  const svc = { schema: () => esquema, storage: { from: () => storage } } as unknown as SupabaseClient;
+  return { svc, pasos };
+}
+
+describe("errores de lectura y escritura en el ciclo de cargas (cliente simulado)", () => {
+  const caida = { message: "connection terminated" };
+
+  it("mesesParaAlertas lanza si falla la lectura de la versión vigente (no devuelve vigente vacía)", async () => {
+    const { svc } = clienteFalso({ "publicacion.select": { error: caida } });
+    await expect(mesesParaAlertas(svc, ["c1"])).rejects.toThrow(/versión vigente: connection terminated/);
+  });
+
+  it("mesesParaAlertas lanza si falla la lectura de los meses de la vigente", async () => {
+    const { svc } = clienteFalso({ "publicacion.select": { data: { version: 7 } }, "version_mes.select": { error: caida } });
+    await expect(mesesParaAlertas(svc, ["c1"])).rejects.toThrow(/meses de la versión vigente \(v7\): connection terminated/);
+  });
+
+  it("mesesParaAlertas sin versión publicada (sin error) sí devuelve vigente vacía", async () => {
+    const { svc } = clienteFalso({ "publicacion.select": { data: null }, "carga_mes.select": { data: [] } });
+    expect((await mesesParaAlertas(svc, ["c1"])).vigente).toEqual([]);
+  });
+
+  it("fallarCarga con intento: si la RPC falla, lanza con el error original (no dice que el intento perdió la carga)", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { svc } = clienteFalso({ fallar_carga_intento: { error: caida } });
+    const e = await fallarCarga(svc, "c1", "Hoja «Ventas», fila 9: fecha inválida", 3).catch((x: Error) => x);
+    expect(e).toBeInstanceOf(Error);
+    expect((e as Error).message).toMatch(/fallar_carga_intento: connection terminated.*Error original de la carga: Hoja «Ventas», fila 9: fecha inválida/);
+    expect(info).not.toHaveBeenCalled();
+    info.mockRestore();
+  });
+
+  it("fallarCarga sin intento: intenta las tres escrituras y lanza con las que fallaron y el error original", async () => {
+    const { svc, pasos } = clienteFalso({ "hecho.delete": { error: caida }, "fila_cuarentena.delete": {}, "carga.update": { error: { message: "sin permiso" } } });
+    await expect(fallarCarga(svc, "c1", "archivo roto")).rejects.toThrow(/filas: connection terminated; estado: sin permiso\)\. Error original de la carga: archivo roto/);
+    expect(pasos.filter((p) => /^(hecho|fila_cuarentena|carga)\.(delete|update)\(/.test(p))).toHaveLength(3);
+  });
+
+  it("duplicado por SHA-256: lee con limit(1) y, si la lectura falla, la carga falla en vez de dejar pasar el archivo", async () => {
+    const bytes = Buffer.from("PK\u0003\u0004 no importa el resto");
+    const descarga = { download: async () => ({ data: new Blob([bytes]), error: null }) };
+    const base = () => ({ "carga.select": [{ data: { id: "c1", ruta_archivo: "x.xlsx" } }] as Respuesta[], latir_carga: { data: true }, fallar_carga_intento: { data: true } });
+
+    const conError = clienteFalso({ ...base(), "carga.select": [{ data: { id: "c1", ruta_archivo: "x.xlsx" } }, { error: caida }] }, descarga);
+    expect(await ejecutarCarga(conError.svc, "c1", 1)).toEqual({ estado: "con_errores", error: expect.stringMatching(/^No se pudo revisar si el archivo ya se cargó \(connection terminated\)/) });
+    expect(conError.pasos).toContain("rpc fallar_carga_intento");
+
+    const repetido = clienteFalso({ ...base(), "carga.select": [{ data: { id: "c1", ruta_archivo: "x.xlsx" } }, { data: [{ nombre_archivo: "octubre.xlsx", estado: "publicada" }] }] }, descarga);
+    expect(await ejecutarCarga(repetido.svc, "c1", 1)).toEqual({ estado: "con_errores", error: "Este archivo ya se cargó («octubre.xlsx», publicada)." });
+    expect(repetido.pasos).toContain("carga.limit(1)");
+    expect(repetido.pasos.some((p) => p.startsWith("carga.maybeSingle"))).toBe(false);
   });
 });
 

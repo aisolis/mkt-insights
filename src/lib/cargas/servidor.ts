@@ -77,6 +77,7 @@ export async function alertasDe(cargaIds: string[]): Promise<Map<string, Alerta[
     canalesParaAlertas(svc, cargaIds),
     controlesDe(cargaIds),
   ]);
+  if (hojas.error) throw new Error(`hojas y cuarentena de la carga: ${hojas.error.message}`);
   const ignoradas = new Map((hojas.data ?? []).map((c) => [c.id as string, (c.hojas_ignoradas ?? []) as string[]]));
   const vacios = new Map((hojas.data ?? []).map((c) => [c.id as string, camposVacios(c.columnas as ColumnasHoja[] | null)]));
   const enCuarentena = new Map((hojas.data ?? []).map((c) => [c.id as string, Number(c.filas_cuarentena ?? 0)]));
@@ -140,6 +141,17 @@ export async function aprobacionesDe(cargaIds: string[]): Promise<Map<string, Ap
   return new Map((data as Aprobacion[]).map((a) => [a.carga_id, a]));
 }
 
+/** Alertas de una carga para aprobar o publicar. Si no se pueden calcular (falla una lectura), el paso no sigue: un
+ * fallo de lectura no es «sin alertas». Se devuelve como error para que el formulario lo muestre. */
+async function alertasParaPaso(id: string): Promise<Alerta[] | { error: string }> {
+  try {
+    return (await alertasDe([id])).get(id) ?? [];
+  } catch (e) {
+    console.error(`[cargas] alertas de ${id}:`, e);
+    return { error: `no se pudieron calcular las alertas de la carga (${e instanceof Error ? e.message : String(e)}). Intenta de nuevo en un momento.` };
+  }
+}
+
 /**
  * Aprobar (V1-07): quien aprueba acepta las alertas «Revisar» que ve ahora, con un motivo, y declara si el último mes
  * está completo. Las alertas se calculan contra una huella de la carga; si la carga cambia entretanto, la base lo rechaza.
@@ -148,7 +160,8 @@ export async function aprobar(id: string, ultimoMesCerrado: boolean, motivo: str
   const svc = createServiceClient();
   const huella = await svc.schema("ventas").rpc("huella_carga", { p_carga: id });
   if (huella.error) return { error: `No se pudo aprobar (${huella.error.message}).` };
-  const alertas = (await alertasDe([id])).get(id) ?? [];
+  const alertas = await alertasParaPaso(id);
+  if ("error" in alertas) return { error: `No se aprobó: ${alertas.error}` };
   if (alertas.some((a) => a.nivel === "bloqueo")) return { error: "La carga tiene bloqueos: corrige el archivo y vuelve a subirlo." };
   const revisar = alertas.filter((a) => a.nivel === "revisar").map((a) => a.texto);
   if (revisar.length && (motivo?.length ?? 0) < 10) return { error: "Escribe por qué se aceptan las alertas «Revisar» (al menos 10 caracteres)." };
@@ -165,7 +178,8 @@ export async function anularAprobacion(id: string, motivo: string, usuario: stri
 
 /** Publicar una carga aprobada y al día. La base vuelve a comprobar la aprobación y la huella dentro de la transacción. */
 export async function publicar(id: string, notas: string | null, usuario: string, rol: RolPaso): Promise<{ error?: string; version?: number }> {
-  const alertas = (await alertasDe([id])).get(id) ?? [];
+  const alertas = await alertasParaPaso(id);
+  if ("error" in alertas) return { error: `No se publicó: ${alertas.error}` };
   if (alertas.some((a) => a.nivel === "bloqueo")) return { error: "La carga tiene bloqueos: corrige el archivo y vuelve a subirlo." };
   const { data, error } = await createServiceClient().schema("ventas").rpc("publicar", { p_carga: id, p_notas: notas, p_usuario: usuario, p_rol: rol });
   if (error) return { error: `No se pudo publicar: ${mensajeBase(error.message)}.` };
