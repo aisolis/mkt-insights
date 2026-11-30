@@ -51,7 +51,7 @@ export async function responder(
       if (salida.resultados.length) {
         const resultados = await conKpi(salida.resultados, ctx);
         const permitidas = cifrasPermitidas([...resultados.flatMap((r) => [r.resumen, r.hechos]), ...deCitas]);
-        const malas = cifrasNoVerificadas([salida.texto, ...salida.hipotesis].join(" "), permitidas);
+        const malas = cifrasNoVerificadas([salida.texto, ...salida.hipotesis], permitidas);
         const avisos: string[] = [];
         let texto = salida.texto;
         let hips = salida.hipotesis;
@@ -62,7 +62,7 @@ export async function responder(
             ? `El texto del modelo traía cifras que no salen de las consultas (${malas.join(", ")}); se muestra la redacción automática.`
             : "El modelo no devolvió texto; se muestra la redacción automática.");
           texto = redactar(resultados, planDe(resultados, ctx));
-          hips = cifrasNoVerificadas(hips.join(" "), permitidas).length ? [] : hips;
+          hips = cifrasNoVerificadas(hips, permitidas).length ? [] : hips;
           contexto = await contextoDocumentos(pregunta, ctx);
         }
         const elegidos = salida.visuales.map((id) => resultados.find((r) => r.id === id)).filter((r): r is Resultado => !!r?.visual);
@@ -70,8 +70,9 @@ export async function responder(
         return armar("modelo", texto, hips, elegidos.length ? elegidos : resultados, resultados, ctx, avisos, contexto, avisos.length ? [] : adjuntos);
       }
       // El modelo respondió sin consultar el cubo (p. ej. una pregunta sobre un adjunto): solo vale si no escribió
-      // cifras o si salen de lo que citó.
-      if (salida.texto && !cifrasNoVerificadas(salida.texto, cifrasPermitidas(deCitas)).length)
+      // cifras o si salen de lo que citó. Las hipótesis también: si traen una cifra inventada, se descarta todo,
+      // igual que cuando sí consultó.
+      if (salida.texto && !cifrasNoVerificadas([salida.texto, ...salida.hipotesis], cifrasPermitidas(deCitas)).length)
         return armar("modelo", salida.texto, salida.hipotesis, [], [], ctx, [], citadas, adjuntos);
     } catch (e) {
       console.error("asistente: el modelo falló, se responde en modo determinista", e);
