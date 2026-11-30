@@ -194,7 +194,7 @@ describe.skipIf(!url || !service)("carga mensual contra el Supabase local", () =
 
     const ventas = svc.schema("ventas");
     const foto = async () => {
-      const tablas = { carga_mes: [] as string[], resumen_mensual: [] as string[], resumen_cliente_mes: [] as string[], resumen_cliente_total: [] as string[] };
+      const tablas = { carga_mes: [] as string[], resumen_mensual: [] as string[], resumen_cliente_mes: [] as string[], resumen_cliente_total: [] as string[], resumen_cliente_dim: [] as string[] };
       for (const tabla of Object.keys(tablas) as (keyof typeof tablas)[]) {
         const r = await ventas.from(tabla).select("*").eq("carga_id", id);
         expect(r.error).toBeNull();
@@ -206,6 +206,7 @@ describe.skipIf(!url || !service)("carga mensual contra el Supabase local", () =
     const deUnaVez = await foto();
     expect(deUnaVez.carga_mes).toHaveLength(2);
     expect(deUnaVez.resumen_cliente_mes.length).toBeGreaterThan(0);
+    expect(deUnaVez.resumen_cliente_dim.length).toBeGreaterThan(0);
 
     const pasos: string[] = [];
     await cerrarPorMeses(svc, id, (_h, _t, mes) => pasos.push(mes));

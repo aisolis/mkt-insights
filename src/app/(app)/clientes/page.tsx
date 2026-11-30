@@ -36,12 +36,11 @@ export default async function Clientes(props: PageProps<"/clientes">) {
   const ver = leerEstadoCliente(sp.ver);
   const pagina = Math.max(1, Math.floor(Number(Array.isArray(sp.pagina) ? sp.pagina[0] : sp.pagina) || 1));
 
-  const { clientesResumen, clientesLista } = await consultasP;
-  const base = { version: version.version, periodo, comparar: cmp, filtros };
-  const [resumen, lista] = await Promise.all([
-    clientesResumen(base),
-    clientesLista({ ...base, estado: ver, limite: POR_PAGINA, desplazamiento: (pagina - 1) * POR_PAGINA }),
-  ]);
+  // Resumen y lista en una sola lectura: la base clasifica a los clientes una vez para las dos.
+  const { clientesVista } = await consultasP;
+  const { resumen, lista } = await clientesVista({
+    version: version.version, periodo, comparar: cmp, filtros, estado: ver, limite: POR_PAGINA, desplazamiento: (pagina - 1) * POR_PAGINA,
+  });
 
   const p = periodoLargo(periodo), c = periodoLargo(cmp);
   const umbral = `${Math.round(resumen.umbral_riesgo * 100)} %`;

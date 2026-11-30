@@ -58,6 +58,9 @@ export const ClienteFila = z.object({
 export type ClienteFila = z.infer<typeof ClienteFila>;
 export const ListaClientes = z.object({ total: z.number(), filas: z.array(ClienteFila) });
 export type ListaClientes = z.infer<typeof ListaClientes>;
+/** Resumen y lista en una sola lectura (la pantalla): la base clasifica a los clientes una vez para las dos. */
+export const VistaClientes = z.object({ resumen: ResumenClientes, lista: ListaClientes });
+export type VistaClientes = z.infer<typeof VistaClientes>;
 
 /** Las consultas de clientes sobre cualquier transporte (app: consultasClientesSesion; tests: cliente directo). */
 export function crearConsultasClientes(rpc: Rpc) {
@@ -77,6 +80,16 @@ export function crearConsultasClientes(rpc: Rpc) {
         p_anio_cmp: r.comparar.anio, p_mes_cmp: r.comparar.mes, p_filtros: r.filtros,
         p_estado: r.estado, p_limite: r.limite, p_desplazamiento: r.desplazamiento,
       }, ListaClientes);
+    },
+
+    /** Lo mismo que clientesResumen y clientesLista juntas, con un solo cálculo en la base. */
+    clientesVista(req: z.input<typeof ListaClientesRequest>) {
+      const r = ListaClientesRequest.parse(req);
+      return rpc("clientes_vista", {
+        p_version: r.version, p_anio: r.periodo.anio, p_mes: r.periodo.mes,
+        p_anio_cmp: r.comparar.anio, p_mes_cmp: r.comparar.mes, p_filtros: r.filtros,
+        p_estado: r.estado, p_limite: r.limite, p_desplazamiento: r.desplazamiento,
+      }, VistaClientes);
     },
   };
 }
