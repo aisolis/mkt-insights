@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { alertasCarga, esParcial } from "@/lib/cargas/alertas";
 import { camposVacios, ENCABEZADOS_CUBO } from "@/lib/cargas/columnas";
 import { mesesParaAlertas } from "@/lib/cargas/composicion";
-import { ejecutarCarga, procesarCarga } from "@/lib/cargas/ingesta";
+import { cerrarPorMeses, ejecutarCarga, procesarCarga } from "@/lib/cargas/ingesta";
 import { BUCKET_CARGAS, MIME_XLSX, type Mes } from "@/lib/cargas/tipos";
 import { dias, xlsxDePrueba } from "./xlsx-prueba";
 
@@ -184,6 +184,42 @@ describe.skipIf(!url || !service)("carga mensual contra el Supabase local", () =
       await ventas.from("formato_carga").update({ ...formatoAntes, actualizada_en: null, actualizada_por: null }).eq("id", true);
       await ventas.from("columna_carga_cambio").delete().gt("id", ultimoCambio);
     }
+  });
+
+  it("el cierre por meses (histórico) deja lo mismo que el cierre de una vez, y se puede repetir", { timeout: 120_000 }, async () => {
+    const filas = [...dias(2026, 8, 20), ...dias(2026, 9, 20)].flatMap((fecha) => [
+      { fecha, canal, ventaNeta: 1234.5 }, { fecha, canal, ventaNeta: 310.25, duplicar: fecha.getUTCDate() === 3 }]);
+    const id = await subir("dos-meses-prueba.xlsx", await xlsxDePrueba(filas));
+    expect(await procesarCarga(svc, id)).toMatchObject({ estado: "validada" });
+
+    const ventas = svc.schema("ventas");
+    const foto = async () => {
+      const tablas = { carga_mes: [] as string[], resumen_mensual: [] as string[], resumen_cliente_mes: [] as string[], resumen_cliente_total: [] as string[] };
+      for (const tabla of Object.keys(tablas) as (keyof typeof tablas)[]) {
+        const r = await ventas.from(tabla).select("*").eq("carga_id", id);
+        expect(r.error).toBeNull();
+        tablas[tabla] = r.data!.map((x) => JSON.stringify(Object.fromEntries(Object.entries(x).filter(([k]) => k !== "id").sort()))).sort();
+      }
+      const c = await ventas.from("carga").select("estado, periodo_desde, periodo_hasta").eq("id", id).single();
+      return { ...tablas, carga: c.data };
+    };
+    const deUnaVez = await foto();
+    expect(deUnaVez.carga_mes).toHaveLength(2);
+    expect(deUnaVez.resumen_cliente_mes.length).toBeGreaterThan(0);
+
+    const pasos: string[] = [];
+    await cerrarPorMeses(svc, id, (_h, _t, mes) => pasos.push(mes));
+    expect(pasos).toEqual(["2026-08", "2026-09"]);
+    expect(await foto()).toEqual(deUnaVez);
+
+    // Un cierre anterior con filas que ya no están (un mes que se quitó): sus totales se van y el final lo exige.
+    await ventas.from("hecho").delete().eq("carga_id", id).eq("anio", 2026).eq("mes", 9);
+    expect((await ventas.rpc("cerrar_carga_fin", { p_carga: id })).error?.message).toMatch(/meses sin cerrar o meses cerrados/);
+    await cerrarPorMeses(svc, id);
+    const sinSeptiembre = await foto();
+    expect(sinSeptiembre.carga_mes).toHaveLength(1);
+    expect(sinSeptiembre.carga).toMatchObject({ estado: "validada", periodo_desde: "2026-08-01", periodo_hasta: "2026-08-20" });
+    expect(sinSeptiembre.resumen_mensual.every((x) => x.includes('"mes":8'))).toBe(true);
   });
 
   it("octubre completo: valida, alerta, publica reemplazando solo octubre y se retira", { timeout: 180_000 }, async () => {

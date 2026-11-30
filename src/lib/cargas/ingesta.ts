@@ -237,9 +237,32 @@ export class CargaTomada extends Error {
   constructor() { super("Otro proceso tomó esta carga; este intento se detuvo."); }
 }
 
+/** Cierra una carga mes por mes (totales, resúmenes y estado validada). Es el camino del histórico completo: cerrarla
+ * de una vez tarda más de lo que admite una llamada. Cada mes se puede repetir, así que un cierre interrumpido se
+ * reanuda llamando otra vez. `avance` recibe cada mes ya cerrado. */
+export async function cerrarPorMeses(svc: SupabaseClient, cargaId: string, avance?: (hecho: number, total: number, mes: string) => void) {
+  const v = svc.schema("ventas");
+  const meses = await v.rpc("meses_de_carga", { p_carga: cargaId });
+  if (meses.error) throw new Error(`meses de la carga: ${meses.error.message}`);
+  const lista = meses.data as { anio: number; mes: number }[];
+  // Meses cerrados antes que ya no tienen filas (un cierre anterior con otras filas): se quitan sus totales.
+  const cerrados = await v.from("carga_mes").select("anio, mes").eq("carga_id", cargaId);
+  if (cerrados.error) throw new Error(`meses cerrados: ${cerrados.error.message}`);
+  const sobran = (cerrados.data as { anio: number; mes: number }[]).filter((c) => !lista.some((m) => m.anio === c.anio && m.mes === c.mes));
+  for (const m of [...sobran, ...lista]) {
+    const { error } = await v.rpc("cerrar_carga_mes", { p_carga: cargaId, p_anio: m.anio, p_mes: m.mes });
+    if (error) throw new Error(`cerrar ${m.anio}-${String(m.mes).padStart(2, "0")}: ${error.message}`);
+    const i = lista.indexOf(m);
+    if (i >= 0) avance?.(i + 1, lista.length, `${m.anio}-${String(m.mes).padStart(2, "0")}`);
+  }
+  const { error } = await v.rpc("cerrar_carga_fin", { p_carga: cargaId });
+  if (error) throw new Error(`cerrar carga: ${error.message}`);
+}
+
 /** Cierra la carga en la base (totales por mes, resumen, estado validada) con los conteos de la ingesta. `intento`:
- * solo si la carga sigue siendo de ese intento (sin él, el script del histórico, que crea su propia carga). */
-export async function cerrarCarga(svc: SupabaseClient, cargaId: string, c: Conteo, intento?: number) {
+ * solo si la carga sigue siendo de ese intento (sin él, el script del histórico, que crea su propia carga y la
+ * cierra mes por mes; `avance` es de ese camino). */
+export async function cerrarCarga(svc: SupabaseClient, cargaId: string, c: Conteo, intento?: number, avance?: (hecho: number, total: number, mes: string) => void) {
   if (intento !== undefined) {
     if (!(await latir(svc, cargaId, intento, "calculando totales", c.cargadas))) throw new CargaTomada();
     // Todo el cierre en una transacción que comprueba el intento con la fila de la carga bloqueada.
@@ -263,8 +286,7 @@ export async function cerrarCarga(svc: SupabaseClient, cargaId: string, c: Conte
     const { error } = await svc.schema("ventas").from("fila_cuarentena").insert(c.cuarentena.slice(i, i + LOTE).map((x) => ({ carga_id: cargaId, ...x })));
     if (error) throw new Error(`cuarentena: ${error.message}`);
   }
-  const { error } = await svc.schema("ventas").rpc("cerrar_carga", { p_carga: cargaId });
-  if (error) throw new Error(`cerrar carga: ${error.message}`);
+  await cerrarPorMeses(svc, cargaId, avance);
 }
 
 /** Si algo falla, la carga queda con su error y sin filas a medias. Con `intento`, solo si la carga sigue siendo suya. */
