@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { advertencias, leerParams, periodoComparado, queryString } from "@/lib/dashboard/params";
+import { advertencias, BLOQUES_INICIO, bloquesVisibles, leerBloques, leerParams, periodoComparado, queryString } from "@/lib/dashboard/params";
 import type { PeriodoMeta } from "@/lib/semantic/contracts";
 
 const periodos: PeriodoMeta[] = [
@@ -31,6 +31,34 @@ describe("leerParams", () => {
     expect(p.periodo).toEqual({ anio: 2026, mes: 9 });
     expect(p.comparar).toBe("anterior");
     expect(p.filtros).toEqual({ marca: "ORO" });
+  });
+});
+
+describe("secciones de Inicio (bloques)", () => {
+  it("sin el parámetro se ven todas, en el orden de fábrica, y no se escribe en la URL", () => {
+    const p = leerParams({}, periodos);
+    expect(p.bloques).toBeUndefined();
+    expect(bloquesVisibles(p)).toEqual([...BLOQUES_INICIO]);
+    expect(queryString(p)).toBe("periodo=2026-09");
+  });
+
+  it("lee las elegidas en su orden; quita repetidas, desconocidas y espacios", () => {
+    const p = leerParams({ bloques: " serie,indicadores,serie,inventada,,puente " }, periodos);
+    expect(p.bloques).toEqual(["serie", "indicadores", "puente"]);
+    expect(queryString({ ...p, filtros: { canal: "Detalle" } })).toBe("periodo=2026-09&canal=Detalle&bloques=serie%2Cindicadores%2Cpuente");
+  });
+
+  it("vacío, solo desconocidas o igual al de fábrica es como no ponerlo", () => {
+    expect(leerBloques("")).toBeUndefined();
+    expect(leerBloques("x,y")).toBeUndefined();
+    expect(leerBloques(BLOQUES_INICIO.join(","))).toBeUndefined();
+    // Las mismas en otro orden sí cuentan: el orden es parte del arreglo.
+    expect(leerBloques([...BLOQUES_INICIO].reverse().join(","))).toEqual([...BLOQUES_INICIO].reverse());
+  });
+
+  it("ida y vuelta por la URL conserva el arreglo", () => {
+    const e = leerParams({ periodo: "2026-08", comparar: "anio", marca: "ORO", bloques: "atipicas,canal" }, periodos);
+    expect(leerParams(Object.fromEntries(new URLSearchParams(queryString(e))), periodos)).toEqual(e);
   });
 });
 

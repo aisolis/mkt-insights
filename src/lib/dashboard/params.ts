@@ -1,11 +1,27 @@
 /**
- * Estado del dashboard en la URL (?periodo=2026-09&comparar=anio&canal=…&ruta=…&marca=…&producto=…).
+ * Estado del dashboard en la URL (?periodo=2026-09&comparar=anio&canal=…&ruta=…&marca=…&producto=…&bloques=…).
  * La misma cadena viaja al asistente ("Preguntar al asistente") y a la exportación, así heredan los filtros.
+ * `bloques` es solo de Inicio: qué secciones se ven y en qué orden. Va en la misma cadena para que las vistas
+ * guardadas lo conserven; el asistente y la exportación lo ignoran.
  */
 import { capital, fechaCorta, periodoLargo } from "@/lib/format";
 import type { Comparacion, Filtros, Periodo, PeriodoMeta } from "@/lib/semantic/contracts";
 
-export type EstadoDashboard = { periodo: Periodo; comparar: Comparacion; filtros: Filtros };
+/** Secciones de Inicio, en su orden de fábrica. El identificador viaja en la URL: no se renombra. */
+export const BLOQUES_INICIO = ["indicadores", "acumulado", "serie", "canal", "rutas", "puente", "atipicas"] as const;
+export type BloqueInicio = (typeof BLOQUES_INICIO)[number];
+export const NOMBRE_BLOQUE: Record<BloqueInicio, string> = {
+  indicadores: "Indicadores del periodo",
+  acumulado: "Acumulado del año",
+  serie: "Venta neta mensual",
+  canal: "Variación por canal",
+  rutas: "Rutas que más contribuyen",
+  puente: "Precio, volumen y mezcla",
+  atipicas: "Rutas fuera de lo normal",
+};
+
+/** `bloques`: las secciones visibles de Inicio, en orden. Sin él (undefined), todas en el orden de fábrica. */
+export type EstadoDashboard = { periodo: Periodo; comparar: Comparacion; filtros: Filtros; bloques?: BloqueInicio[] };
 type SearchParams = Record<string, string | string[] | undefined>;
 
 /** Parámetro de URL → clave de Filtros. "producto" es art_codigo en el contrato. */
@@ -19,6 +35,20 @@ export const S1_SIN_CERTIFICAR_HASTA: Periodo = { anio: 2025, mes: 6 };
 
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
 const clave = (p: Periodo) => p.anio * 100 + p.mes;
+
+/**
+ * "indicadores,serie" → la lista sin repetidos ni nombres desconocidos. Vacía, inválida o igual a la de fábrica es
+ * undefined: así la URL y las vistas guardadas solo llevan `bloques` cuando alguien cambió algo.
+ */
+export function leerBloques(v: string | undefined): BloqueInicio[] | undefined {
+  if (!v) return undefined;
+  const lista = [...new Set(v.split(",").map((x) => x.trim()))].filter((x): x is BloqueInicio => (BLOQUES_INICIO as readonly string[]).includes(x));
+  if (!lista.length || (lista.length === BLOQUES_INICIO.length && lista.every((x, i) => x === BLOQUES_INICIO[i]))) return undefined;
+  return lista;
+}
+
+/** Las secciones que se muestran, en orden. */
+export const bloquesVisibles = (e: Pick<EstadoDashboard, "bloques">): BloqueInicio[] => e.bloques ?? [...BLOQUES_INICIO];
 
 export function leerParams(sp: SearchParams, periodos: PeriodoMeta[]): EstadoDashboard {
   const pedido = /^(\d{4})-(\d{2})$/.exec(uno(sp.periodo) ?? "");
@@ -35,6 +65,7 @@ export function leerParams(sp: SearchParams, periodos: PeriodoMeta[]): EstadoDas
     periodo: elegido ? { anio: elegido.anio, mes: elegido.mes } : { anio: new Date().getFullYear(), mes: 1 },
     comparar: uno(sp.comparar) === "anio" ? "anio" : "anterior",
     filtros,
+    ...(leerBloques(uno(sp.bloques)) ? { bloques: leerBloques(uno(sp.bloques)) } : {}),
   };
 }
 
@@ -51,6 +82,8 @@ export function queryString(e: EstadoDashboard): string {
     const v = e.filtros[campo];
     if (v) q.set(url, v);
   }
+  const bloques = leerBloques(e.bloques?.join(","));
+  if (bloques) q.set("bloques", bloques.join(","));
   return q.toString();
 }
 

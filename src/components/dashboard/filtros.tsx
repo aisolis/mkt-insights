@@ -7,6 +7,7 @@ import { queryString, type EstadoDashboard } from "@/lib/dashboard/params";
 import { capital, periodoCorto } from "@/lib/format";
 import type { Filtros as FiltrosT, PeriodoMeta } from "@/lib/semantic/contracts";
 import { useAvisarEspera } from "@/components/espera";
+import { BloquesInicio } from "./bloques-inicio";
 import { Vistas } from "./vistas";
 
 type Opcion = { value: string; label: string };
@@ -36,7 +37,8 @@ export function Filtros({ estado, periodos, opciones }: {
 
   return (
     <div className="space-y-2">
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <BloquesInicio estado={estado} aplicar={(bloques) => ir({ ...estado, bloques })} />
         <Vistas estado={estado} periodos={periodos} navegar={(q) => startTransition(() => router.push(`/?${q}`, { scroll: false }))} />
       </div>
       <div className={`grid grid-cols-2 gap-3 text-sm md:grid-cols-3 xl:grid-cols-6 ${pendiente ? "opacity-60" : ""}`} aria-busy={pendiente}>
