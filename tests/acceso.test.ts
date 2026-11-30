@@ -68,6 +68,15 @@ describe.skipIf(!url || !anon || !service)("acceso por perfil en la base", () =>
     expect(error?.message).toMatch(/acceso denegado/);
   });
 
+  it("sin 2FA (aal1) no lee su bitácora del asistente, aunque las filas sean suyas", async () => {
+    const { sb, id } = await usuario("aal1-bitacora", { nivel: "estandar" }, false);
+    const fila = { version, contexto: "", pregunta: "prueba sin segundo factor", estado: "ok", usuario_id: id };
+    expect((await svc.schema("ventas").from("consulta_asistente").insert(fila)).error).toBeNull();
+    const leidas = await sb.schema("ventas").from("consulta_asistente").select("pregunta");
+    expect(leidas.error).toBeNull();
+    expect(leidas.data).toEqual([]);
+  });
+
   it("con 2FA pero sin perfil, o con perfil inactivo: acceso denegado", async () => {
     for (const perfil of [null, { nivel: "plus" as const, activo: false }]) {
       const { sb } = await usuario(perfil ? "inactivo" : "sinperfil", perfil, true);

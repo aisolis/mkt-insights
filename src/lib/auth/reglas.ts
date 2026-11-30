@@ -21,9 +21,20 @@ export function evaluarAcceso(claims: Claims | null | undefined, perfil: FilaPer
   return { estado: "ok", usuario: { id: claims.sub, email: claims.email ?? "", nombre: perfil.nombre, nivel: perfil.nivel, esAdmin: perfil.es_admin, esAprobador: !!perfil.es_aprobador } };
 }
 
-/** Destino tras el login: solo rutas internas ("/x"), nunca "//host" ni URLs absolutas. */
-export function rutaSegura(siguiente: unknown, porDefecto = "/"): string {
-  if (typeof siguiente !== "string" || !siguiente.startsWith("/") || siguiente.startsWith("//") || siguiente.startsWith("/\\")) return porDefecto;
+/**
+ * Destino tras el login: solo rutas internas ("/x"), nunca "//host" ni URLs absolutas. Se decide como lo haría el
+ * navegador: su lector de URL quita tabuladores y saltos de línea y trata "\" como "/", así que "/<tab>/malo.com"
+ * acaba siendo "//malo.com". Por eso la ruta se interpreta contra un origen ficticio y se exige que no salga de él;
+ * lo que se devuelve es la ruta ya normalizada.
+ */
+export function rutaSegura(entrada: unknown, porDefecto = "/"): string {
+  if (typeof entrada !== "string" || !entrada.startsWith("/")) return porDefecto;
+  const ORIGEN = "https://interno.invalid";
+  let url: URL;
+  try { url = new URL(entrada, ORIGEN); } catch { return porDefecto; }
+  if (url.origin !== ORIGEN) return porDefecto;
+  const siguiente = url.pathname + url.search + url.hash;
+  if (siguiente.startsWith("//")) return porDefecto;
   // Recuperación con 2FA ya configurado: primero el código y después la clave nueva.
   if (siguiente === "/auth/clave") return siguiente;
   if (siguiente.startsWith("/login") || siguiente.startsWith("/auth/")) return porDefecto;
