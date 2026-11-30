@@ -30,7 +30,7 @@ PARITY_DIR="…/marketing/analisis" PARITY_CARGA_ID=<uuid> npm test   # paridad 
 - `src/lib/semantic/` — contrato tipado (zod) que usan dashboard, asistente y exportación.
 - `src/lib/supabase/` — clientes (usuario con RLS / servicio).
 - `src/app/` — Inicio (dashboard del prototipo), Asistente, Cargas y versiones, Conocimiento, Perfiles y accesos.
-- `scripts/ingest.ts` — XLSX → `ventas.hecho` en streaming, idempotente por SHA-256, con flags (duplicado, discrepancia, fecha serial).
+- `scripts/ingest.ts` — XLSX → `ventas.hecho` en streaming, idempotente por SHA-256, con flags (duplicado, discrepancia, fecha serial). Cierra la carga mes por mes; si el cierre se interrumpe, las filas se conservan y se reanuda con `npx tsx scripts/ingest.ts --cerrar <carga_id>`.
 - `tests/parity.test.ts` — totales mensuales en DB == `analisis/totales_por_mes.csv`.
 
 ## Reglas que no se negocian

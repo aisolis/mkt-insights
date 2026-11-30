@@ -117,7 +117,9 @@ describe.skipIf(!url || !anon || !service)("ingesta y búsqueda de documentos", 
   it("Estándar encuentra los documentos estándar y no los Plus; Plus ve los dos", async () => {
     const plus = await subir("Estudio ficticio Plus", "plus", pdfDePrueba([["DOCUMENTO DE PRUEBA - ficticio", "Detalle Plus: los mayoristas del norte compran café molido cada quince días."]]));
     expect((await procesarDocumento(svc, plus, null)).estado).toBe("listo");
-    const pregunta = "¿Qué dicen los estudios del café molido en mayoreo?";
+    // La pregunta nombra palabras que solo traen los documentos de prueba («ficticio»): con estudios reales cargados en
+    // la base, una pregunta genérica sobre café los trae a ellos primero y los de prueba quedan fuera de los 6 resultados.
+    const pregunta = "documento de prueba ficticio: ¿qué dicen los mayoristas del café molido?";
     const est = await (await sesion("estandar")).schema("conocimiento").rpc("buscar", { p_texto: pregunta });
     expect(est.error).toBeNull();
     const titulosEst = new Set(est.data.map((e: Encontrado) => e.titulo));
