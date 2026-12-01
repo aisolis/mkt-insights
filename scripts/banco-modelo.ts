@@ -3,6 +3,7 @@
  * Reporta, por pregunta: si quedó el texto del modelo o se cayó a la redacción automática (cifras no
  * verificadas), qué herramientas usó, documentos citados y tiempo. Gasta tokens: no corre en `npm test`.
  * Uso: npm run banco:modelo [-- "pregunta extra" ...]
+ * Solo lee la base: si NEXT_PUBLIC_SUPABASE_URL no es local, avisa el destino (scripts/destino.ts) pero no exige --nube.
  */
 import { config } from "dotenv";
 config({ path: [".env.local", ".env"], quiet: true });
@@ -16,6 +17,7 @@ import { Encontrado } from "../src/lib/conocimiento/tipos";
 import { leerParams } from "../src/lib/dashboard/params";
 import { crearConsultas, type Rpc } from "../src/lib/semantic/consultas";
 import type { VersionVigente } from "../src/lib/semantic/contracts";
+import { confirmarDestino } from "./destino";
 
 const BANCO = [
   "¿Dónde se concentra la caída de septiembre?",
@@ -38,6 +40,7 @@ const BANCO = [
 async function main() {
   const modelo = configModelo();
   if (!modelo) throw new Error("Falta OPENROUTER_API_KEY en .env.local");
+  confirmarDestino("correr el banco de preguntas del asistente (lee versión, cifras y documentos)", { soloLee: true });
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
   const rpc: Rpc = async (fn, args, schema) => {
     const { data, error } = await sb.schema("ventas").rpc(fn, args);

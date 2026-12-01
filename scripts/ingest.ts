@@ -6,6 +6,8 @@
  * El cierre va mes por mes: con el histórico completo, cerrarlo de una vez tarda más de lo que admite una llamada.
  * Si el cierre se interrumpe, las filas no se borran: la carga queda «procesando» y se reanuda con --cerrar.
  * Requiere SUPABASE_SERVICE_ROLE_KEY. La lógica es la misma de la app (src/lib/cargas/ingesta.ts).
+ * Si NEXT_PUBLIC_SUPABASE_URL no es local, no escribe nada sin --nube (o CONFIRMAR_NUBE=1): ver scripts/destino.ts.
+ *      npx tsx scripts/ingest.ts [ruta.xlsx] --nube   (contra la nube)
  */
 import { config } from "dotenv";
 config({ path: [".env.local", ".env"], quiet: true });
@@ -13,9 +15,12 @@ import { createHash } from "node:crypto";
 import { createReadStream, statSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { cerrarCarga, cerrarPorMeses, fallarCarga, ingerirXlsx } from "../src/lib/cargas/ingesta";
+import { confirmarDestino } from "./destino";
 
-const REANUDAR = process.argv[2] === "--cerrar" ? process.argv[3] : null;
-const XLSX = process.argv[2] ?? process.env.XLSX_PATH!;
+const args = process.argv.slice(2).filter((a) => a !== "--nube");
+const REANUDAR = args[0] === "--cerrar" ? args[1] : null;
+const XLSX = args[0] ?? process.env.XLSX_PATH!;
+confirmarDestino(args[0] === "--cerrar" ? `reanudar el cierre de la carga ${REANUDAR ?? "(falta carga_id)"} en ventas` : `cargar ${XLSX} en ventas.carga y ventas.hecho`);
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 
 function sha256(path: string) {
@@ -39,7 +44,7 @@ async function reanudar(id: string) {
 }
 
 async function main() {
-  if (process.argv[2] === "--cerrar") {
+  if (args[0] === "--cerrar") {
     if (!REANUDAR) throw new Error("Uso: npx tsx scripts/ingest.ts --cerrar <carga_id>");
     return reanudar(REANUDAR);
   }

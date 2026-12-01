@@ -2,6 +2,7 @@
  * Código 2FA de los usuarios de prueba del Supabase local, para entrar a la app sin el teléfono.
  * Uso: npx tsx scripts/otp.ts [admin|estandar]   (por defecto admin)
  * Lee el secreto de PRUEBA_ADMIN_TOTP o PRUEBA_ESTANDAR_TOTP en .env.local y muestra solo el código, nunca el secreto.
+ * No se conecta a Supabase ni escribe nada, así que no pasa por la guarda de scripts/destino.ts.
  */
 import { config } from "dotenv";
 config({ path: [".env.local", ".env"], quiet: true });
