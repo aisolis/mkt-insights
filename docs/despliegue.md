@@ -39,7 +39,7 @@ Sin correo propio, se crea la cuenta con una clave temporal (se muestra una sola
 npm run invitar -- persona@correo.com "Nombre" plus --admin --nube --sin-correo
 ```
 
-Sin `--admin` queda sin administración; `estandar` en vez de `plus` quita el detalle por cliente. Al entrar por primera vez configura el 2FA con una app de autenticación. Después, el admin maneja perfiles, permisos y ámbitos en **Perfiles y accesos**.
+`--nube` carga `.env.nube` y es además la confirmación explícita de que se escribe en la nube: sin ella, si las variables cargadas no apuntan a un Supabase local, el script se detiene sin crear nada (igual `ingest`, `publicar` y `conocimiento:embeddings`; ver `scripts/destino.ts`). Sin `--admin` queda sin administración; `estandar` en vez de `plus` quita el detalle por cliente. Al entrar por primera vez configura el 2FA con una app de autenticación. Después, el admin maneja perfiles, permisos y ámbitos en **Perfiles y accesos**.
 
 ## Una migración nueva
 
@@ -50,4 +50,4 @@ Sin `--admin` queda sin administración; `estandar` en vez de `plus` quita el de
 ## Límites del plan gratis
 
 - Supabase pausa el proyecto tras 7 días sin uso (se reactiva desde el panel) y la base admite 500 MB: el histórico real ocupa ~451 MB, así que con datos reales hace falta el plan Pro.
-- Vercel ejecuta cada función hasta 300 s: alcanza para procesar un mes (~60 mil filas); el histórico completo se carga por script.
+- Vercel ejecuta cada función hasta 300 s: alcanza para procesar un mes (~60 mil filas); el histórico completo se carga por script, con las variables de la nube en el entorno: `npx tsx scripts/ingest.ts <ruta.xlsx> --nube` (sin `--nube` se detiene).
