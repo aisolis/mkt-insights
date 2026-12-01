@@ -51,23 +51,29 @@ export function FormCargar() {
     if (!/\.xlsx$/i.test(archivo.name)) return setPaso({ tipo: "error", texto: "Solo se aceptan archivos .xlsx." });
     if (archivo.size > MAX_BYTES_CARGA) return setPaso({ tipo: "error", texto: "El archivo pasa de 50 MB: para la exportación completa pide la carga por script." });
 
-    setPaso({ tipo: "trabajando", texto: "Registrando la carga…" });
-    const subida = await prepararCargaAccion({ nombre_archivo: archivo.name, bytes: archivo.size });
-    if ("error" in subida) return setPaso({ tipo: "error", texto: subida.error });
+    // Si se cae la red o una acción lanza, el formulario no se queda en «Procesando…»: termina en error y se puede
+    // volver a intentar. La carga pudo quedar registrada a medias: la lista (que se refresca) lo dice.
+    try {
+      setPaso({ tipo: "trabajando", texto: "Registrando la carga…" });
+      const subida = await prepararCargaAccion({ nombre_archivo: archivo.name, bytes: archivo.size });
+      if ("error" in subida) return setPaso({ tipo: "error", texto: subida.error });
 
-    setPaso({ tipo: "trabajando", texto: "Subiendo el archivo…" });
-    const up = await createClient().storage.from(BUCKET_CARGAS).uploadToSignedUrl(subida.ruta, subida.token, archivo, { contentType: MIME_XLSX });
-    if (up.error) {
-      router.refresh();
-      return setPaso({ tipo: "error", texto: `No se pudo subir el archivo (${up.error.message}). Reintenta desde la lista.` });
+      setPaso({ tipo: "trabajando", texto: "Subiendo el archivo…" });
+      const up = await createClient().storage.from(BUCKET_CARGAS).uploadToSignedUrl(subida.ruta, subida.token, archivo, { contentType: MIME_XLSX });
+      if (up.error) {
+        router.refresh();
+        return setPaso({ tipo: "error", texto: `No se pudo subir el archivo (${up.error.message}). Reintenta desde la lista.` });
+      }
+
+      setPaso({ tipo: "trabajando", texto: "Iniciando el proceso…" });
+      const r = await procesarEnServidor(subida.id);
+      setPaso(r.estado === "procesando"
+        ? { tipo: "listo", texto: "Subido. Se está procesando en segundo plano: el avance se ve abajo y puedes cerrar esta página." }
+        : { tipo: "error", texto: r.error ?? "No se pudo procesar." });
+      form.current?.reset();
+    } catch {
+      setPaso({ tipo: "error", texto: "Se cortó la comunicación antes de terminar. Revisa la lista: si la carga aparece, reintenta desde ahí; si no, vuelve a subir el archivo." });
     }
-
-    setPaso({ tipo: "trabajando", texto: "Iniciando el proceso…" });
-    const r = await procesarEnServidor(subida.id);
-    setPaso(r.estado === "procesando"
-      ? { tipo: "listo", texto: "Subido. Se está procesando en segundo plano: el avance se ve abajo y puedes cerrar esta página." }
-      : { tipo: "error", texto: r.error ?? "No se pudo procesar." });
-    form.current?.reset();
     router.refresh();
   }
 
@@ -97,8 +103,12 @@ export function Reintentar({ id }: { id: string }) {
     <span className="inline-flex flex-col items-start gap-1">
       <Button variant="outline" size="default" disabled={paso?.tipo === "trabajando"} onClick={async () => {
         setPaso({ tipo: "trabajando", texto: "Iniciando…" });
-        const r = await procesarEnServidor(id);
-        setPaso(r.estado === "procesando" ? null : { tipo: "error", texto: r.error ?? "No se pudo procesar." });
+        try {
+          const r = await procesarEnServidor(id);
+          setPaso(r.estado === "procesando" ? null : { tipo: "error", texto: r.error ?? "No se pudo procesar." });
+        } catch {
+          setPaso({ tipo: "error", texto: "Se cortó la comunicación. Vuelve a intentarlo." });
+        }
         router.refresh();
       }}>{paso?.tipo === "trabajando" ? "Iniciando…" : "Reintentar"}</Button>
       <Aviso paso={paso?.tipo === "error" ? paso : null} />
