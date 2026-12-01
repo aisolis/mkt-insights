@@ -1,0 +1,67 @@
+# Comprobaciones de cada PR y de main: tipos, lint, pruebas unitarias y build.
+# Sin base de datos ni secretos: las pruebas de integración se saltan solas (vitest.config.ts) y el build usa
+# variables ficticias (no se conecta a nada al compilar). Lo mismo en local: ver «Comprobaciones» en README.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Un push nuevo al mismo PR (o a main) cancela la corrida anterior que siga en curso.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  comprobaciones:
+    name: Tipos, lint, pruebas y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node (versión de .nvmrc, con caché de npm)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Dependencias (npm ci, con el lock tal cual)
+        run: npm ci
+        timeout-minutes: 5
+
+      # En una copia limpia no existe .next/types (PageProps, rutas tipadas): sin esto tsc falla antes de empezar.
+      - name: Tipos de rutas (next typegen)
+        run: npx next typegen
+        timeout-minutes: 5
+
+      - name: Tipos (tsc)
+        run: npx tsc --noEmit
+        timeout-minutes: 5
+
+      - name: Lint (eslint)
+        run: npm run lint
+        timeout-minutes: 5
+
+      - name: Pruebas (solo unitarias; sin base, las de integración se saltan)
+        run: npm test
+        timeout-minutes: 5
+
+      - name: Build
+        run: npm run build
+        timeout-minutes: 10
+        env:
+          # Ficticias a propósito: el build no consulta la base, pero NEXT_PUBLIC_* se incrustan en el bundle.
+          # Este build no se despliega (Vercel compila el suyo con sus variables).
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ficticia
+          SUPABASE_SERVICE_ROLE_KEY: ficticia
