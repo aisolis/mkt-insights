@@ -99,6 +99,21 @@ describe("uso y costo de OpenRouter", () => {
     expect(uso.costoUsd).toBeCloseTo(0.0001, 10);
   });
 
+  it("suma los tokens servidos de caché si OpenRouter los informa; si no vienen, no cambia nada", () => {
+    const uso = usoVacio();
+    sumarUso(uso, { prompt_tokens: 4000, completion_tokens: 100, cost: 0.001, prompt_tokens_details: { cached_tokens: 3500 } });
+    sumarUso(uso, { prompt_tokens: 1000, completion_tokens: 10, cost: 0.0005 });
+    sumarUso(uso, { prompt_tokens: 1000, prompt_tokens_details: { cached_tokens: "x" } });
+    sumarUso(uso, { prompt_tokens: 1000, prompt_tokens_details: null });
+    expect(uso).toMatchObject({ llamadas: 4, tokensEntrada: 7000, tokensCache: 3500, sinUso: 0 });
+  });
+
+  it("pide un tope de tokens de salida en cada llamada", async () => {
+    const or = openRouterFalso([{ ...final("La venta bajó contra el mes anterior.") }]);
+    await responder("¿Cómo va la venta?", [], ctx, { apiKey: "x", modelo: "acme/modelo", fetch: or.fetch });
+    expect(or.cuerpos[0].max_tokens).toBeGreaterThan(0);
+  });
+
   it("columnasUso: sin llamadas todo nulo; sin costo informado lo estima con los precios del catálogo", async () => {
     expect(await columnasUso(usoVacio(), "acme/modelo")).toEqual({ tokens_entrada: null, tokens_salida: null, costo_usd: null, costo_estimado: false });
     const soloSinDatos = usoVacio();
