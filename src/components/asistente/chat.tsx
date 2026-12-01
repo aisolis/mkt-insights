@@ -1,8 +1,7 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CanalChart } from "@/components/dashboard/canal-chart";
-import { SerieChart } from "@/components/dashboard/serie-chart";
 import {
   ACEPTA_ADJUNTO, BUCKET_ADJUNTOS, FORMATOS_ADJUNTO, MAX_ADJUNTOS, MAX_BYTES_ADJUNTO, MAX_BYTES_IMAGEN, tipoDeAdjunto, unidadAdjunto,
   type AdjuntoResumen, type CitaAdjunto,
@@ -10,7 +9,6 @@ import {
 import type { ConversacionResumen, TurnoGuardado, Valoracion } from "@/lib/asistente/conversaciones";
 import { usd } from "@/lib/asistente/dinero";
 import { textoResolucion, type EstadoPresupuesto, type Resolucion } from "@/lib/asistente/presupuesto";
-import { createClient } from "@/lib/supabase/client";
 import type { Respuesta, Visual } from "@/lib/asistente/tipos";
 import { TIPOS, type Cita } from "@/lib/conocimiento/tipos";
 import { fechaCorta, lempiras, mesNombre, capital } from "@/lib/format";
@@ -21,6 +19,17 @@ import {
 import { AccionesRespuesta } from "./acciones-respuesta";
 import { IconoConversaciones, PanelConversaciones } from "./conversaciones";
 import { aFilas, TablaDatos, type Datos } from "./tabla-datos";
+
+// Carga diferida (docs de Next: 02-guides/lazy-loading.md, next/dynamic dentro de un componente de cliente): las
+// gráficas (recharts) solo se dibujan cuando una respuesta trae gráfica, así que van en su propio paquete y no
+// pesan al abrir el asistente. Siguen prerenderizándose en el servidor cuando la conversación abierta ya las trae.
+// El esqueleto ocupa lo mismo que la gráfica de la serie (h-64) o el mínimo de la de variación (120 px).
+const CanalChart = dynamic(() => import("@/components/dashboard/canal-chart").then((m) => m.CanalChart), {
+  loading: () => <div className="h-[120px] w-full" aria-hidden />,
+});
+const SerieChart = dynamic(() => import("@/components/dashboard/serie-chart").then((m) => m.SerieChart), {
+  loading: () => <div className="h-64 w-full" aria-hidden />,
+});
 
 /** `id`: el turno en la bitácora (para valorarlo o agregarlo al informe, G9). */
 type Intercambio = { id?: number; pregunta: string; respuesta?: Respuesta; error?: string; valoracion?: Valoracion | null; enInforme?: boolean };
@@ -180,6 +189,8 @@ export function Chat({ nombre, contexto, contextoTxt, version, inicial, sugerenc
       const id = json.adjunto.id;
       poner(json.adjunto);
 
+      // El cliente de Supabase del navegador solo hace falta para subir: se carga aquí, no al abrir el asistente.
+      const { createClient } = await import("@/lib/supabase/client");
       const up = await createClient().storage.from(BUCKET_ADJUNTOS).uploadToSignedUrl(json.ruta, json.token, archivo, { contentType: json.mime });
       if (up.error) return fallar(id, "No se pudo subir el archivo. Quítalo e intenta de nuevo.");
       setAdjuntos((l) => l.map((x) => (x.id === id ? { ...x, estado: "procesando" } : x)));

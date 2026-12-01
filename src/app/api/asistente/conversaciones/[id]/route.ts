@@ -24,7 +24,7 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/asistente/c
     if (!conversacion) return NO_ENCONTRADA();
     // Si los adjuntos no cargan, la conversación se abre igual (sin ellos en pantalla).
     const [turnos, version, adjuntos] = await Promise.all([
-      cargarTurnos(id), versionVigente(),
+      cargarTurnos(id), versionVigente(usuario),
       listarAdjuntos(id, usuario.id).catch((e) => { console.error("asistente (adjuntos):", e); return []; }),
     ]);
     const contextoTxt = version ? contextoEnPalabras(conversacion.contexto, version).texto : "";

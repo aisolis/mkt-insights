@@ -11,7 +11,7 @@ import { topContribuyentes, versionVigente } from "@/lib/semantic/queries";
 export async function GET(request: Request) {
   const usuario = await accesoApi();
   if (usuario instanceof Response) return usuario;
-  const version = await versionVigente();
+  const version = await versionVigente(usuario); // con la credencial que ya verificó accesoApi
   if (!version) return new Response("Sin versión publicada", { status: 404 });
 
   const sp = Object.fromEntries(new URL(request.url).searchParams);

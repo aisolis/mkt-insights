@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { useAvisarEspera } from "@/components/espera";
+import { useProductos, type Producto } from "@/components/dashboard/productos";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { queryString, type EstadoDashboard } from "@/lib/dashboard/params";
@@ -16,12 +17,15 @@ const TODOS = "__todos";
  * Los mismos filtros del dashboard (misma URL: periodo, comparar, canal, ruta, marca, producto), pero se queda en
  * Clientes. El filtro del dashboard (components/dashboard/filtros) siempre vuelve al inicio.
  */
-export function FiltrosClientes({ estado, ver, periodos, opciones }: {
+export function FiltrosClientes({ estado, ver, periodos, opciones, productos }: {
   estado: EstadoDashboard;
   ver: EstadoCliente;
   periodos: PeriodoMeta[];
-  opciones: { canal: string[]; ruta: string[]; marca: string[]; producto: { codigo: string; descripcion: string }[] };
+  opciones: { canal: string[]; ruta: string[]; marca: string[] };
+  /** Clave del catálogo y producto elegido: la lista se carga una vez en el navegador (dashboard/productos.ts). */
+  productos: { clave: string; elegido: Producto | null };
 }) {
+  const listaProductos = useProductos(productos.clave, productos.elegido);
   const router = useRouter();
   const [pendiente, startTransition] = useTransition();
   useAvisarEspera(pendiente);
@@ -58,7 +62,7 @@ export function FiltrosClientes({ estado, ver, periodos, opciones }: {
         <Buscar etiqueta="Marca" opciones={simple(opciones.marca)} value={estado.filtros.marca} vacio="Todas" onChange={(v) => filtro("marca", v)} />
       </Campo>
       <Campo etiqueta="Producto">
-        <Buscar etiqueta="Producto" opciones={opciones.producto.map((p) => ({ value: p.codigo, label: `${p.descripcion} · ${p.codigo}` }))}
+        <Buscar etiqueta="Producto" opciones={listaProductos.map((p) => ({ value: p.codigo, label: `${p.descripcion} · ${p.codigo}` }))}
           value={estado.filtros.art_codigo} vacio="Todos" onChange={(v) => filtro("art_codigo", v)} />
       </Campo>
     </div>

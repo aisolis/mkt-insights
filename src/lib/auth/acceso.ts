@@ -48,13 +48,26 @@ async function perfilEnCache(userId: string, token: string): Promise<FilaPerfil 
   }
 }
 
+export type Credencial = { userId: string; token: string };
+
+/**
+ * El JWT con el que pasó el acceso de cada Usuario devuelto por evaluar(). La llave es el objeto mismo (se crea en
+ * cada evaluación, nunca viene del navegador), así que solo lo tiene quien recibió ese Usuario en este request.
+ * Sirve para que un route handler, que ya verificó el acceso con accesoApi, pida la versión con la misma credencial
+ * sin volver a leer la sesión y el perfil: cache() de React no deduplica fuera de un render (docs de Next,
+ * 02-guides/authentication.md, "Route Handlers are not part of a render pass").
+ */
+const credenciales = new WeakMap<Usuario, Credencial>();
+
 async function evaluar(conCache: boolean): Promise<Acceso> {
   const { supabase, claims, token } = await sesion();
   if (!claims?.sub || claims.aal !== "aal2" || !token) return evaluarAcceso(claims, null);
   const perfil = conCache
     ? await perfilEnCache(claims.sub, token)
     : (await supabase.from("perfil").select(COLUMNAS_PERFIL).eq("user_id", claims.sub).maybeSingle<FilaPerfil>()).data;
-  return evaluarAcceso(claims, perfil);
+  const acceso = evaluarAcceso(claims, perfil);
+  if (acceso.estado === "ok") credenciales.set(acceso.usuario, { userId: claims.sub, token });
+  return acceso;
 }
 
 /** Para navegar (páginas y layout): perfil con caché corta. Las cifras las vuelve a exigir la base en cada RPC. */
@@ -69,8 +82,14 @@ const obtenerAccesoAlDia = cache((): Promise<Acceso> => evaluar(false));
 /**
  * Usuario y JWT verificados, solo si el acceso de ESTE request ya pasó (si no, null). Es la llave de las cachés
  * por usuario (queries.ts): el id sale de los claims verificados, nunca de algo que mande el navegador.
+ *
+ * Con `usuario` (el que devolvió accesoApi/accesoApiPlus u otra guarda de este request) se usa la credencial con la
+ * que ese acceso ya pasó, con el perfil al día: no se vuelven a leer la sesión ni el perfil. Un Usuario que no salió
+ * de una evaluación de acceso no tiene credencial y se cae al camino de siempre.
  */
-export async function credencialVerificada(): Promise<{ userId: string; token: string } | null> {
+export async function credencialVerificada(usuario?: Usuario): Promise<Credencial | null> {
+  const ya = usuario && credenciales.get(usuario);
+  if (ya && ya.userId === usuario.id) return ya;
   const acceso = await obtenerAcceso();
   if (acceso.estado !== "ok") return null;
   const { claims, token } = await sesion();

@@ -369,9 +369,40 @@ describe.skipIf(!url || !service)("carga mensual contra el Supabase local", () =
     const serie = (await svc.schema("ventas").rpc("serie_mensual", { p_version: v, p_anio: 2026 })).data;
     expect(serie.at(-1)).toMatchObject({ mes: 10, venta_neta: 42500 });
 
+    // Clientes con compra del acumulado (0046): publicar los deja precalculados para la versión, y dan lo mismo que el
+    // cálculo directo (el que se usa cuando la versión no tiene filas en ventas.clientes_acumulado).
+    const ventas = svc.schema("ventas");
+    const filasAcumulado = async () => {
+      const r = await ventas.from("clientes_acumulado").select("anio, mes, empresa, clientes").eq("version", v).order("anio").order("mes").order("empresa");
+      expect(r.error).toBeNull();
+      return r.data!;
+    };
+    const precalculado = await filasAcumulado();
+    const anios = [...new Set(vig.metadatos.periodos.map((p: { anio: number }) => p.anio))];
+    expect(precalculado.length).toBeGreaterThan(0);
+    expect(precalculado.length % (anios.length * 12)).toBe(0); // los 12 meses de corte de cada año, por empresa
+    const casosAcumulado = [[2026, 10, {}], [2026, 9, {}], [2026, 1, {}], [2025, 12, {}], [2027, 3, {}], [2024, 6, {}],
+      [2026, 10, { empresa: "MCM" }], [2025, 6, { empresa: "GKSA" }], [2026, 10, { empresa: "GKSA" }], [2026, 10, { canal: canalBia }]] as const;
+    const acumulados = () => Promise.all(casosAcumulado.map(async ([anio, mes, filtros]) => {
+      const r = await ventas.rpc("acumulado_anio", { p_version: v, p_anio: anio, p_mes: mes, p_filtros: filtros });
+      expect(r.error).toBeNull();
+      return r.data;
+    }));
+    const conTabla = await acumulados();
+    expect(conTabla[0].clientes_con_compra).toBeGreaterThan(0);
+    expect((await ventas.from("clientes_acumulado").delete().eq("version", v)).error).toBeNull();
+    expect(await acumulados()).toEqual(conTabla); // sin filas: cálculo directo, mismo resultado
+    expect((await ventas.rpc("llenar_clientes_acumulado", { p_version: v })).data).toBe(precalculado.length);
+    expect(await filasAcumulado()).toEqual(precalculado);
+
     const ret = await svc.schema("ventas").rpc("retirar_version", { p_version: v, p_motivo: "prueba automatizada" });
     expect(ret.error).toBeNull();
     expect((await svc.schema("ventas").rpc("version_vigente")).data.version).toBe(vigenteAntes);
+    // Retirar no borra la versión (sus clientes acumulados siguen); borrarla sí los limpia.
+    expect(await filasAcumulado()).toEqual(precalculado);
+    expect((await ventas.from("publicacion").delete().eq("version", v)).error).toBeNull();
+    versiones.splice(versiones.indexOf(v), 1);
+    expect(await filasAcumulado()).toEqual([]);
     // Solo con una única versión real se prueba el rechazo: si hay más, la llamada retiraría una versión real.
     if (vigenteAntes === 1) {
       const otra = await svc.schema("ventas").rpc("retirar_version", { p_version: vigenteAntes, p_motivo: "no se puede" });

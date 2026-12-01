@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AvisoEnlace } from "@/components/espera";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requerirPlus } from "@/lib/auth/acceso";
+import { filtroProductos } from "@/lib/dashboard/catalogo";
 import { advertencias, leerParams, periodoComparado, queryString, type EstadoDashboard } from "@/lib/dashboard/params";
 import { capital, conteo, fechaCorta, fechaLocal, lempirasCompacto, periodoCorto, periodoLargo } from "@/lib/format";
 import {
@@ -25,7 +26,7 @@ export default async function Clientes(props: PageProps<"/clientes">) {
   const consultasP = consultasClientesSesion();
   versionP.catch(() => {}); // si requerirPlus() redirige, que no queden como rechazos sin manejar
   consultasP.catch(() => {});
-  await requerirPlus();
+  const usuario = await requerirPlus();
   const [version, sp] = await Promise.all([versionP, props.searchParams]);
   if (!version) return <SinVersion />;
 
@@ -55,7 +56,9 @@ export default async function Clientes(props: PageProps<"/clientes">) {
         <p className="text-sm text-neutral-500">{capital(p)} vs. {c} · quién compra, quién llegó, quién volvió y quién dejó de comprar · solo perfil Plus</p>
       </div>
 
-      <FiltrosClientes estado={estado} ver={ver} periodos={meta.periodos} opciones={meta} />
+      {/* Solo lo que usan los filtros: el catálogo de productos se carga una vez en el navegador. */}
+      <FiltrosClientes estado={estado} ver={ver} periodos={meta.periodos} opciones={{ canal: meta.canal, ruta: meta.ruta, marca: meta.marca }}
+        productos={filtroProductos(version, usuario.id, filtros)} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {ORDEN.map((e) => (

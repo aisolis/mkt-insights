@@ -9,7 +9,7 @@ import { SerieChart, type PuntoSerie } from "@/components/dashboard/serie-chart"
 import { Bloque, Cargando, EsqueletoFilas, EsqueletoTarjetas } from "@/components/esqueleto";
 import { KpiCard } from "@/components/kpi-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { advertenciasAcumulado, mesAnterior, pasosPuente, rangoAcumulado } from "@/lib/dashboard/analisis";
+import { avisosPie, mesAnterior, pasosPuente, rangoAcumulado } from "@/lib/dashboard/analisis";
 import { advertencias, bloquesVisibles, leerParams, periodoComparado, queryString, type BloqueInicio } from "@/lib/dashboard/params";
 import { capital, conteo, fechaLocal, lempirasCompacto, periodoCorto, periodoLargo, precioKg, toneladas } from "@/lib/format";
 import {
@@ -20,9 +20,10 @@ import {
   acumuladoAnio, kpiPeriodo, puentePrecioVolumenMezcla, rutasAtipicas, serieMensual, variacionPorDimension, versionVigente,
 } from "@/lib/semantic/queries";
 import { requerirAcceso } from "@/lib/auth/acceso";
+import { filtroProductos } from "@/lib/dashboard/catalogo";
 
 export default async function Inicio(props: PageProps<"/">) {
-  await requerirAcceso(); // el layout no se vuelve a ejecutar en cada navegación
+  const usuario = await requerirAcceso(); // el layout no se vuelve a ejecutar en cada navegación
   const version = await versionVigente();
   if (!version) return <SinVersion />;
 
@@ -42,8 +43,9 @@ export default async function Inicio(props: PageProps<"/">) {
   // Todas las cifras salen de las funciones SQL de la versión publicada; aquí solo se presentan.
   // Cada consulta arranca una sola vez, aquí, en paralelo; cada sección espera solo las suyas y aparece en cuanto
   // llegan (las que comparten cifras, como los KPI y el pie, reciben la misma promesa).
-  // Una sección que la persona ocultó tampoco se pide. Los indicadores del periodo y el acumulado se piden siempre:
-  // de ahí salen la cobertura y los avisos del pie, que acompañan a cualquier combinación de secciones.
+  // Una sección que la persona ocultó tampoco se pide. Los indicadores del periodo se piden siempre: de ahí sale la
+  // cobertura de rutas del pie. El acumulado (la consulta más pesada de Inicio) solo si su sección se ve: sus avisos
+  // hablan del acumulado y van al pie solo junto con ella (avisosPie en analisis.ts).
   const visibles = bloquesVisibles(estado);
   const ve = (b: BloqueInicio) => visibles.includes(b);
   const anterior = mesAnterior(periodo);
@@ -52,7 +54,7 @@ export default async function Inicio(props: PageProps<"/">) {
   const serie = ve("serie") ? serieMensual({ version: v, anio: periodo.anio, filtros }) : null;
   const serieAnt = ve("serie") ? serieMensual({ version: v, anio: periodo.anio - 1, filtros }) : null;
   // G9: análisis comercial (0014_analisis.sql).
-  const acumulado = acumuladoAnio({ version: v, periodo, filtros });
+  const acumulado = ve("acumulado") ? acumuladoAnio({ version: v, periodo, filtros }) : null;
   const atipicas = ve("atipicas") ? rutasAtipicas({ version: v, periodo, filtros, limite: 10 }) : null;
   // Sin base estas tres secciones no se muestran: no se piden (una promesa que nadie espera ocultaría su error).
   const canales = sinBase || !ve("canal") ? null : variacionPorDimension({ version: v, dimension: "canal", periodo, comparar: cmp, filtros });
@@ -76,7 +78,7 @@ export default async function Inicio(props: PageProps<"/">) {
         </Suspense>
       ),
     },
-    acumulado: ve("acumulado") ? {
+    acumulado: acumulado && {
       nodo: (
         <Seccion titulo={`Acumulado del año · ${rangoAcumulado(periodo.anio, periodo.mes)}`}
           detalle={`Enero a ${periodoLargo(periodo)} contra el mismo tramo de ${periodo.anio - 1}`}
@@ -86,7 +88,7 @@ export default async function Inicio(props: PageProps<"/">) {
           </Suspense>
         </Seccion>
       ),
-    } : null,
+    },
     serie: serie && serieAnt && {
       medio: true,
       nodo: (
@@ -166,7 +168,9 @@ export default async function Inicio(props: PageProps<"/">) {
         )}
       </div>
 
-      <Filtros estado={estado} periodos={meta.periodos} opciones={meta} />
+      {/* Solo lo que usan los filtros: el catálogo de productos se carga una vez en el navegador. */}
+      <Filtros estado={estado} periodos={meta.periodos} opciones={{ canal: meta.canal, ruta: meta.ruta, marca: meta.marca }}
+        productos={filtroProductos(version, usuario.id, filtros)} />
 
       {sinBase && (
         <section role="note" aria-labelledby="sin-base" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
@@ -329,13 +333,15 @@ function Preguntar({ qs, sobre }: { qs: string; sobre: string }) {
   return <Link href={`/asistente?${qs}&sobre=${sobre}`} className="shrink-0 text-xs text-neutral-600 underline">Preguntar al asistente</Link>;
 }
 
-/** Pie con la fuente: espera los KPI (cobertura de rutas) y el acumulado (sus avisos se suman a los del periodo). */
+/**
+ * Pie con la fuente: espera los KPI (cobertura de rutas) y, si su sección se ve, el acumulado (sus avisos se suman
+ * a los del periodo). Con el acumulado oculto (null) no lo espera ni muestra sus avisos.
+ */
 async function Pie({ version, kpi: kpiP, acumulado: acumuladoP, avisosBase, sinBase, cmp }: {
-  version: VersionVigente; kpi: Promise<Kpi>; acumulado: Promise<Acumulado>; avisosBase: string[]; sinBase: boolean; cmp: Periodo;
+  version: VersionVigente; kpi: Promise<Kpi>; acumulado: Promise<Acumulado> | null; avisosBase: string[]; sinBase: boolean; cmp: Periodo;
 }) {
   const [kpi, acumulado] = await Promise.all([kpiP, acumuladoP]);
-  const avisos = [...avisosBase, ...advertenciasAcumulado(acumulado, version.metadatos.periodos)]
-    .filter((a) => !(sinBase && a.startsWith(`${capital(periodoLargo(cmp))} no tiene datos`)));
+  const avisos = avisosPie(avisosBase, acumulado, version.metadatos.periodos, sinBase, cmp);
   return (
     <footer className="space-y-1 text-xs text-neutral-500">
       <p className="tabular-nums">

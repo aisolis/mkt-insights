@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     if (conversacionId && !conversacion) return Response.json({ error: "Conversación no encontrada" }, { status: 404 });
     let nueva: { contexto: string; contextoTxt: string } | null = null;
     if (!conversacion) {
-      const version = await versionVigente();
+      const version = await versionVigente(usuario);
       if (!version) return Response.json({ error: "Todavía no hay una versión publicada" }, { status: 409 });
       const c = contextoEnPalabras(contexto ?? "", version);
       conversacion = await crearConversacion(usuario.id, tituloDe(`${TITULO_ADJUNTO}${archivo.nombre}`, MAX_TITULO), c.contexto);
