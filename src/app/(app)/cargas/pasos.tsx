@@ -14,7 +14,7 @@ export function Pasos({ paso, etiqueta = "Pasos de la carga del mes" }: { paso: 
           const n = i + 1;
           const hecho = n < paso.actual, actual = n === paso.actual;
           const circulo = hecho ? "border-emerald-600 bg-emerald-600 text-white"
-            : actual ? (paso.problema ? "border-red-600 bg-red-600 text-white" : "border-neutral-900 bg-neutral-900 text-white")
+            : actual ? (paso.problema ? "border-red-600 bg-red-600 text-white" : "border-primary bg-primary text-white")
             : "border-neutral-300 bg-white text-neutral-400";
           return (
             <li key={p.titulo} aria-current={actual ? "step" : undefined} className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">

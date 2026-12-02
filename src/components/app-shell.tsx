@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { salir } from "@/app/(auth)/acciones";
 import { BarraEspera, BotonEnviar, useEspera } from "@/components/espera";
+import { LogoBia } from "@/components/marca";
 import { NIVEL_TXT, type Usuario } from "@/lib/auth/reglas";
 
 type ItemNav = { href: string; label: string; soloAdmin?: boolean; soloPlus?: boolean };
@@ -42,7 +43,8 @@ export function AppShell({ children, version, usuario }: { children: React.React
   const lateral = (
     <>
       <div className="mb-6">
-        <div className="text-lg font-semibold">BIA Foresight</div>
+        <LogoBia className="mb-3 h-11 w-auto" />
+        <div className="text-lg font-semibold text-marino">BIA Foresight</div>
         <div className="text-xs text-neutral-500">Piloto · Marketing y Ventas</div>
       </div>
       <nav className="space-y-1">
@@ -53,7 +55,7 @@ export function AppShell({ children, version, usuario }: { children: React.React
             onClick={() => setMenu(false)}
             className={`block rounded-md px-3 py-2 text-sm ${
               // Subpáginas (p. ej. una fila de la bitácora) marcan su sección; Inicio y el asistente solo en su ruta exacta.
-              path === n.href || (n.href !== "/" && n.href !== "/asistente" && path.startsWith(`${n.href}/`)) ? "bg-neutral-900 text-white" : "hover:bg-neutral-100"
+              path === n.href || (n.href !== "/" && n.href !== "/asistente" && path.startsWith(`${n.href}/`)) ? "bg-primary text-white" : "hover:bg-neutral-100"
             }`}
           >
             {n.label}

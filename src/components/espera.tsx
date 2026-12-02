@@ -48,7 +48,7 @@ export function BarraEspera() {
   return (
     <div role="status" className="espera-aparecer pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-neutral-200">
       <span className="sr-only">Actualizando…</span>
-      <div aria-hidden className="espera-barra h-full w-1/3 bg-neutral-900" />
+      <div aria-hidden className="espera-barra h-full w-1/3 bg-primary" />
     </div>
   );
 }

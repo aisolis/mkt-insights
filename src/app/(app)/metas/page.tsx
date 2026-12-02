@@ -155,7 +155,7 @@ export default async function Metas(props: PageProps<"/metas">) {
                       const activo = (x === "acumulado") === acumulado;
                       return (
                         <Link key={x} href={enlace({ tramo: x })} aria-current={activo ? "true" : undefined}
-                          className={`border border-neutral-300 px-3 py-1 first:border-r-0 ${activo ? "bg-neutral-900 text-white" : "hover:bg-neutral-50"}`}>
+                          className={`border border-neutral-300 px-3 py-1 first:border-r-0 ${activo ? "bg-primary text-white" : "hover:bg-neutral-50"}`}>
                           {x === "mes" ? capital(mesNombre(periodo.mes)) : `Acumulado ${rangoAcum}`}
                         </Link>
                       );

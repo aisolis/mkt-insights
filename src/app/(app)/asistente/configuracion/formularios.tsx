@@ -54,7 +54,7 @@ export function FormModelo({ usarIa, modelo, porDefecto, catalogo, errorCatalogo
       {/* Sin IA el modelo queda guardado (no se envía vacío): al volver a «Con IA» sigue el mismo. */}
       <fieldset className={`min-w-0 space-y-3 ${ia ? "" : "pointer-events-none opacity-50"}`} aria-disabled={!ia}>
         <legend className="mb-2 text-sm font-semibold">Modelo</legend>
-        <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm ${elegido === "" ? "border-neutral-900 bg-white" : "border-neutral-200 bg-white hover:border-neutral-300"}`}>
+        <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm ${elegido === "" ? "border-primary bg-white" : "border-neutral-200 bg-white hover:border-neutral-300"}`}>
           <input type="radio" name="modelo" value="" checked={elegido === ""} onChange={() => setElegido("")} className="mt-1" />
           <span>
             <span className="font-medium">El por defecto del servidor</span>
@@ -121,7 +121,7 @@ export function FormModelo({ usarIa, modelo, porDefecto, catalogo, errorCatalogo
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={enviando || !cambio}
-          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:bg-neutral-300">
+          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary/85 disabled:bg-neutral-300">
           {enviando ? "Guardando…" : "Guardar"}
         </button>
         {estado?.error && <p className="text-sm text-red-700">{estado.error}</p>}
@@ -133,7 +133,7 @@ export function FormModelo({ usarIa, modelo, porDefecto, catalogo, errorCatalogo
 
 function Opcion({ nombre, valor, activo, onChange, titulo, texto }: { nombre: string; valor: string; activo: boolean; onChange: () => void; titulo: string; texto: string }) {
   return (
-    <label className={`flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-3 text-sm ${activo ? "border-neutral-900" : "border-neutral-200 hover:border-neutral-300"}`}>
+    <label className={`flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-3 text-sm ${activo ? "border-primary" : "border-neutral-200 hover:border-neutral-300"}`}>
       <input type="radio" name={nombre} value={valor} checked={activo} onChange={onChange} className="mt-1" />
       <span><span className="font-medium">{titulo}</span><span className="mt-0.5 block text-xs text-neutral-600">{texto}</span></span>
     </label>
@@ -161,7 +161,7 @@ export function FormTope({ tope }: { tope: number | null }) {
         <input id="tope" name="tope" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="sin tope"
           className="h-9 w-32 rounded-md border border-neutral-200 bg-white px-3 text-sm tabular-nums" />
         <button type="submit" disabled={enviando || !cambio}
-          className="h-9 rounded-md bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 disabled:bg-neutral-300">
+          className="h-9 rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary/85 disabled:bg-neutral-300">
           {enviando ? "Guardando…" : "Guardar tope"}
         </button>
         {estado?.error && <p className="text-sm text-red-700">{estado.error}</p>}
@@ -191,7 +191,7 @@ export function FormPrueba({ catalogo, sugerido }: { catalogo: ModeloCatalogo[];
         <input name="pregunta" list="preguntas-prueba" defaultValue={PREGUNTAS[0]} maxLength={500}
           className="h-9 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-3 text-sm" aria-label="Pregunta de prueba" />
         <datalist id="preguntas-prueba">{PREGUNTAS.map((p) => <option key={p} value={p} />)}</datalist>
-        <button type="submit" disabled={enviando} className="h-9 rounded-md border border-neutral-900 px-4 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50">
+        <button type="submit" disabled={enviando} className="h-9 rounded-md border border-primary px-4 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50">
           {enviando ? "Probando…" : "Probar"}
         </button>
       </div>

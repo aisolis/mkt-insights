@@ -107,7 +107,7 @@ function Tarjeta({ estado, resumen, activo, href, contra, explicacion }: {
     : lempirasCompacto(t.venta);
   return (
     <Link href={href} scroll={false} title={explicacion} aria-current={activo ? "true" : undefined}
-      className={`rounded-lg border bg-white p-3 transition-colors hover:border-neutral-400 ${activo ? "border-neutral-900 ring-1 ring-neutral-900" : "border-neutral-200"}`}>
+      className={`rounded-lg border bg-white p-3 transition-colors hover:border-neutral-400 ${activo ? "border-primary ring-1 ring-primary" : "border-neutral-200"}`}>
       <div className={`text-sm ${estado === "perdidos" || estado === "en_riesgo" ? "text-red-700" : "text-neutral-500"}`}>{ESTADOS_CLIENTE[estado].titulo}</div>
       <div className="mt-1 text-2xl font-semibold tabular-nums">{conteo(t.clientes)}</div>
       <div className="mt-1 text-xs text-neutral-500 tabular-nums">{detalle}</div>

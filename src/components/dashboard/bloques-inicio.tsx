@@ -38,7 +38,7 @@ export function BloquesInicio({ estado, aplicar }: { estado: EstadoDashboard; ap
     <Popover.Root open={abierto} onOpenChange={(o) => { setAbierto(o); if (o) setBorrador(inicial()); }}>
       <Popover.Trigger render={<Button variant="outline" size="sm" className="bg-white" />}>
         <SquaresFourIcon /> Secciones{personalizado && <span className="sr-only"> (personalizadas)</span>}
-        {personalizado && <span aria-hidden className="ml-0.5 size-1.5 rounded-full bg-neutral-900" />}
+        {personalizado && <span aria-hidden className="ml-0.5 size-1.5 rounded-full bg-primary" />}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={6} className="isolate z-50">
