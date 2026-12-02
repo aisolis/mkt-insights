@@ -7,6 +7,7 @@ import { Filtros } from "@/components/dashboard/filtros";
 import { PuenteChart } from "@/components/dashboard/puente-chart";
 import { SerieChart, type PuntoSerie } from "@/components/dashboard/serie-chart";
 import { Bloque, Cargando, EsqueletoFilas, EsqueletoTarjetas } from "@/components/esqueleto";
+import { LimiteSeccion } from "@/components/fallo";
 import { KpiCard } from "@/components/kpi-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { avisosPie, mesAnterior, pasosPuente, rangoAcumulado } from "@/lib/dashboard/analisis";
@@ -73,9 +74,11 @@ export default async function Inicio(props: PageProps<"/">) {
   const secciones: Record<BloqueInicio, { medio?: boolean; nodo: React.ReactNode } | null> = {
     indicadores: kpiOtra && {
       nodo: (
-        <Suspense fallback={<Cargando etiqueta="Cargando indicadores…"><EsqueletoTarjetas /></Cargando>}>
-          <Kpis kpi={kpi} kpiOtra={kpiOtra} contra={contra} contraOtra={contraOtra} />
-        </Suspense>
+        <LimiteSeccion titulo="Indicadores del periodo">
+          <Suspense fallback={<Cargando etiqueta="Cargando indicadores…"><EsqueletoTarjetas /></Cargando>}>
+            <Kpis kpi={kpi} kpiOtra={kpiOtra} contra={contra} contraOtra={contraOtra} />
+          </Suspense>
+        </LimiteSeccion>
       ),
     },
     acumulado: acumulado && {
@@ -83,9 +86,11 @@ export default async function Inicio(props: PageProps<"/">) {
         <Seccion titulo={`Acumulado del año · ${rangoAcumulado(periodo.anio, periodo.mes)}`}
           detalle={`Enero a ${periodoLargo(periodo)} contra el mismo tramo de ${periodo.anio - 1}`}
           accion={<Preguntar qs={qs} sobre="acumulado" />}>
-          <Suspense fallback={<Cargando etiqueta="Cargando acumulado del año…"><EsqueletoTarjetas /></Cargando>}>
-            <AcumuladoSeccion acumulado={acumulado} />
-          </Suspense>
+          <LimiteSeccion>
+            <Suspense fallback={<Cargando etiqueta="Cargando acumulado del año…"><EsqueletoTarjetas /></Cargando>}>
+              <AcumuladoSeccion acumulado={acumulado} />
+            </Suspense>
+          </LimiteSeccion>
         </Seccion>
       ),
     },
@@ -94,45 +99,53 @@ export default async function Inicio(props: PageProps<"/">) {
       nodo: (
         <Seccion titulo={`Venta neta mensual ${periodo.anio}`} detalle={`L millones · línea punteada: ${periodo.anio - 1}`}
           accion={<Preguntar qs={qs} sobre="serie" />}>
-          <Suspense fallback={<Cargando etiqueta="Cargando venta mensual…"><Bloque className="h-64 w-full" /></Cargando>}>
-            <SerieSeccion serie={serie} serieAnt={serieAnt} periodo={periodo} periodos={meta.periodos} />
-          </Suspense>
+          <LimiteSeccion>
+            <Suspense fallback={<Cargando etiqueta="Cargando venta mensual…"><Bloque className="h-64 w-full" /></Cargando>}>
+              <SerieSeccion serie={serie} serieAnt={serieAnt} periodo={periodo} periodos={meta.periodos} />
+            </Suspense>
+          </LimiteSeccion>
         </Seccion>
       ),
     },
     canal: canales && {
       medio: true,
       nodo: (
-        <Suspense fallback={
-          <Seccion titulo={`Variación por canal vs. ${contra}`} accion={<Preguntar qs={qs} sobre="canal" />}>
-            <Cargando etiqueta="Cargando variación por canal…"><Bloque className="h-48 w-full" /></Cargando>
-          </Seccion>
-        }>
-          <CanalSeccion canales={canales} contra={contra} qs={qs} />
-        </Suspense>
+        <LimiteSeccion titulo={`Variación por canal vs. ${contra}`}>
+          <Suspense fallback={
+            <Seccion titulo={`Variación por canal vs. ${contra}`} accion={<Preguntar qs={qs} sobre="canal" />}>
+              <Cargando etiqueta="Cargando variación por canal…"><Bloque className="h-48 w-full" /></Cargando>
+            </Seccion>
+          }>
+            <CanalSeccion canales={canales} contra={contra} qs={qs} />
+          </Suspense>
+        </LimiteSeccion>
       ),
     },
     rutas: rutas && {
       nodo: (
         <Seccion titulo="Rutas que más contribuyen a la variación" detalle="Cada ruta completa, con todas sus ventas en cualquier canal · las 10 que más cambiaron"
           accion={<div className="flex flex-wrap justify-end gap-x-4 gap-y-1"><Preguntar qs={qs} sobre="rutas" /><Link href={`/desglose?${qs}&por=ruta&orden=variacion`} className="shrink-0 text-xs text-neutral-600 underline">Ver todas</Link><a href={`/api/exportar/rutas?${qs}`} className="shrink-0 text-xs text-neutral-600 underline">Exportar ruta × canal</a></div>}>
-          <Suspense fallback={<Cargando etiqueta="Cargando rutas…"><EsqueletoFilas filas={10} /></Cargando>}>
-            <RutasSeccion rutas={rutas} periodo={periodo} cmp={cmp} contra={contra} />
-          </Suspense>
+          <LimiteSeccion>
+            <Suspense fallback={<Cargando etiqueta="Cargando rutas…"><EsqueletoFilas filas={10} /></Cargando>}>
+              <RutasSeccion rutas={rutas} periodo={periodo} cmp={cmp} contra={contra} />
+            </Suspense>
+          </LimiteSeccion>
         </Seccion>
       ),
     },
     puente: puente && {
       nodo: (
-        <Suspense fallback={
-          <Seccion titulo={`Precio, volumen y mezcla vs. ${contra}`} accion={<Preguntar qs={qs} sobre="precio" />}>
-            <Cargando etiqueta="Cargando precio, volumen y mezcla…">
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-2"><Bloque className="h-48 w-full" /><EsqueletoFilas filas={5} /></div>
-            </Cargando>
-          </Seccion>
-        }>
-          <PuenteSeccion puente={puente} periodo={periodo} cmp={cmp} contra={contra} qs={qs} />
-        </Suspense>
+        <LimiteSeccion titulo={`Precio, volumen y mezcla vs. ${contra}`}>
+          <Suspense fallback={
+            <Seccion titulo={`Precio, volumen y mezcla vs. ${contra}`} accion={<Preguntar qs={qs} sobre="precio" />}>
+              <Cargando etiqueta="Cargando precio, volumen y mezcla…">
+                <div className="grid grid-cols-1 gap-6 xl:grid-cols-2"><Bloque className="h-48 w-full" /><EsqueletoFilas filas={5} /></div>
+              </Cargando>
+            </Seccion>
+          }>
+            <PuenteSeccion puente={puente} periodo={periodo} cmp={cmp} contra={contra} qs={qs} />
+          </Suspense>
+        </LimiteSeccion>
       ),
     },
     atipicas: atipicas && {
@@ -140,9 +153,11 @@ export default async function Inicio(props: PageProps<"/">) {
         <Seccion titulo="Rutas fuera de lo normal"
           detalle={`Cambio de ${periodoLargo(periodo)} contra ${periodoLargo(anterior)}, comparado con lo que cada ruta suele moverse en los 12 meses anteriores`}
           accion={<Preguntar qs={qs} sobre="atipicas" />}>
-          <Suspense fallback={<Cargando etiqueta="Cargando rutas fuera de lo normal…"><EsqueletoFilas filas={5} /></Cargando>}>
-            <AtipicasSeccion atipicas={atipicas} periodo={periodo} anterior={anterior} />
-          </Suspense>
+          <LimiteSeccion>
+            <Suspense fallback={<Cargando etiqueta="Cargando rutas fuera de lo normal…"><EsqueletoFilas filas={5} /></Cargando>}>
+              <AtipicasSeccion atipicas={atipicas} periodo={periodo} anterior={anterior} />
+            </Suspense>
+          </LimiteSeccion>
         </Seccion>
       ),
     },
@@ -187,14 +202,18 @@ export default async function Inicio(props: PageProps<"/">) {
         ? <div key={fila.clave} className="grid grid-cols-1 gap-4 xl:grid-cols-2">{fila.nodos.map((n) => <Fragment key={n.id}>{n.nodo}</Fragment>)}</div>
         : <Fragment key={fila.clave}>{fila.nodos[0].nodo}</Fragment>)}
 
-      <Suspense fallback={<Cargando etiqueta="Cargando fuente de las cifras…"><Bloque className="h-3 w-full max-w-2xl" /></Cargando>}>
-        <Pie version={version} kpi={kpi} acumulado={acumulado} avisosBase={avisosBase} sinBase={sinBase} cmp={cmp} />
-      </Suspense>
+      <LimiteSeccion alcance="pie">
+        <Suspense fallback={<Cargando etiqueta="Cargando fuente de las cifras…"><Bloque className="h-3 w-full max-w-2xl" /></Cargando>}>
+          <Pie version={version} kpi={kpi} acumulado={acumulado} avisosBase={avisosBase} sinBase={sinBase} cmp={cmp} />
+        </Suspense>
+      </LimiteSeccion>
     </div>
   );
 }
 
-// Secciones que esperan sus cifras. Un rechazo no se atrapa aquí: sube a la frontera de error como antes.
+// Secciones que esperan sus cifras. Un rechazo no se atrapa aquí: sube al <LimiteSeccion> que envuelve cada una, que
+// pone «No se pudo cargar esta sección» en su lugar (nunca una cifra en cero) y deja en pie el resto de Inicio. Una
+// promesa compartida (el KPI de los indicadores y del pie) falla en cada lugar que la espera.
 
 async function Kpis({ kpi: kpiP, kpiOtra: kpiOtraP, contra, contraOtra }: { kpi: Promise<Kpi>; kpiOtra: Promise<Kpi>; contra: string; contraOtra: string }) {
   const [kpi, kpiOtra] = await Promise.all([kpiP, kpiOtraP]);

@@ -11,6 +11,7 @@
     "ingest": "tsx scripts/ingest.ts",
     "publicar": "tsx scripts/publicar.ts",
     "invitar": "tsx scripts/invitar.ts",
+    "correo:auth": "tsx scripts/correo-auth.ts",
     "conocimiento:embeddings": "tsx scripts/conocimiento-embeddings.ts",
     "banco:modelo": "tsx scripts/banco-modelo.ts",
     "db:start": "supabase start",

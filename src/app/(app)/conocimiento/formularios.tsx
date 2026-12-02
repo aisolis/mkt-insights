@@ -24,25 +24,31 @@ export function FormSubir({ vigentes }: { vigentes: { id: string; titulo: string
     if (archivo.size > MAX_BYTES) return setPaso({ tipo: "error", texto: "El archivo pasa de 20 MB." });
     const texto = (k: string) => String(datos.get(k) ?? "").trim() || null;
 
-    setPaso({ tipo: "trabajando", texto: "Registrando el documento…" });
-    const subida = await prepararDocumento({
-      titulo: texto("titulo") ?? "", fuente: texto("fuente") ?? "", fecha_documento: texto("fecha"), descripcion: texto("descripcion"),
-      audiencia: datos.get("audiencia"), propietario: texto("propietario") ?? "", derechos: texto("derechos") ?? "",
-      vigente_hasta: texto("vigente_hasta"), sustituye_a: texto("sustituye_a"), nombre_archivo: archivo.name, bytes: archivo.size,
-    });
-    if ("error" in subida) return setPaso({ tipo: "error", texto: subida.error });
+    // Si se cae la red o una acción lanza, el formulario no se queda en «Procesando…»: termina en error y se puede
+    // volver a intentar. El documento pudo quedar registrado a medias: la tabla (que se refresca) lo dice.
+    try {
+      setPaso({ tipo: "trabajando", texto: "Registrando el documento…" });
+      const subida = await prepararDocumento({
+        titulo: texto("titulo") ?? "", fuente: texto("fuente") ?? "", fecha_documento: texto("fecha"), descripcion: texto("descripcion"),
+        audiencia: datos.get("audiencia"), propietario: texto("propietario") ?? "", derechos: texto("derechos") ?? "",
+        vigente_hasta: texto("vigente_hasta"), sustituye_a: texto("sustituye_a"), nombre_archivo: archivo.name, bytes: archivo.size,
+      });
+      if ("error" in subida) return setPaso({ tipo: "error", texto: subida.error });
 
-    setPaso({ tipo: "trabajando", texto: "Subiendo el archivo…" });
-    // El tipo de contenido lo fija el servidor según la extensión: el que informa el navegador varía (o viene vacío).
-    const up = await createClient().storage.from(BUCKET).uploadToSignedUrl(subida.ruta, subida.token, archivo, { contentType: subida.mime });
-    if (up.error) return setPaso({ tipo: "error", texto: `No se pudo subir el archivo (${up.error.message}). Reintenta desde la tabla.` });
+      setPaso({ tipo: "trabajando", texto: "Subiendo el archivo…" });
+      // El tipo de contenido lo fija el servidor según la extensión: el que informa el navegador varía (o viene vacío).
+      const up = await createClient().storage.from(BUCKET).uploadToSignedUrl(subida.ruta, subida.token, archivo, { contentType: subida.mime });
+      if (up.error) return setPaso({ tipo: "error", texto: `No se pudo subir el archivo (${up.error.message}). Reintenta desde la tabla.` });
 
-    setPaso({ tipo: "trabajando", texto: "Leyendo y preparando el texto…" });
-    const r = await procesarDocumentoSubido(subida.id);
-    if (r.estado === "error") setPaso({ tipo: "error", texto: r.error });
-    else {
-      setPaso({ tipo: "listo", texto: `Listo: ${r.fragmentos} fragmentos${r.conEmbeddings ? " con búsqueda semántica" : " (búsqueda por texto; la semántica se completa cuando haya llave de OpenRouter)"}.` });
-      form.current?.reset();
+      setPaso({ tipo: "trabajando", texto: "Leyendo y preparando el texto…" });
+      const r = await procesarDocumentoSubido(subida.id);
+      if (r.estado === "error") setPaso({ tipo: "error", texto: r.error });
+      else {
+        setPaso({ tipo: "listo", texto: `Listo: ${r.fragmentos} fragmentos${r.conEmbeddings ? " con búsqueda semántica" : " (búsqueda por texto; la semántica se completa cuando haya llave de OpenRouter)"}.` });
+        form.current?.reset();
+      }
+    } catch {
+      setPaso({ tipo: "error", texto: "Se cortó la comunicación antes de terminar. Revisa la tabla: si el documento aparece, reintenta desde ahí; si no, vuelve a subirlo." });
     }
     router.refresh();
   }
@@ -125,9 +131,13 @@ export function Reintentar({ id }: { id: string }) {
     <span className="inline-flex flex-col items-start">
       <Button variant="outline" size="xs" disabled={enviando} onClick={async () => {
         setEnviando(true);
-        const r = await procesarDocumentoSubido(id);
+        try {
+          const r = await procesarDocumentoSubido(id);
+          setMsg(r.estado === "error" ? r.error : null);
+        } catch {
+          setMsg("Se cortó la comunicación. Vuelve a intentarlo.");
+        }
         setEnviando(false);
-        setMsg(r.estado === "error" ? r.error : null);
         router.refresh();
       }}>{enviando ? "Procesando…" : "Reintentar"}</Button>
       {msg && <span role="alert" className="mt-1 max-w-48 text-xs text-red-700">{msg}</span>}

@@ -36,13 +36,23 @@ export async function listarUsuarios(): Promise<FilaUsuario[]> {
 
 export type Invitacion = { email: string; nombre: string; nivel: Nivel; esAdmin: boolean };
 
+/** Por qué no salió un correo de Auth, en palabras de quien administra. El detalle técnico queda en el log del servidor. */
+export function errorDeEnvio(accion: "enviar la invitación" | "reenviar", error: { code?: string; message?: string } | null): string {
+  if (error?.code === "over_email_send_rate_limit") return `No se pudo ${accion}: se alcanzó el límite de correos por hora. Espera un rato y vuelve a intentar.`;
+  if (error?.code === "email_address_not_authorized") return `No se pudo ${accion}: el correo propio (Resend) aún no está configurado en Supabase y el de prueba solo llega al equipo del proyecto.`;
+  if (error?.code === "email_address_invalid") return `No se pudo ${accion}: el servidor de correo rechazó esa dirección. Revisa que esté bien escrita.`;
+  return `No se pudo ${accion} (${error?.message ?? "sin usuario"}).`;
+}
+
 /** Crea el usuario, le manda la invitación (SMTP de Supabase: Resend en el proyecto alojado, Mailpit en local)
  * y deja su perfil. Si el perfil falla, borra el usuario para no dejar cuentas sin perfil. */
 export async function invitar(inv: Invitacion, invitadoPor: string | null): Promise<{ error?: string }> {
   const svc = createServiceClient();
   const { data, error } = await svc.auth.admin.inviteUserByEmail(inv.email, { data: { nombre: inv.nombre } });
   if (error || !data.user) {
-    return { error: error?.code === "email_exists" || error?.status === 422 ? "Ya existe un usuario con ese correo." : `No se pudo enviar la invitación (${error?.message ?? "sin usuario"}).` };
+    if (error?.code === "email_exists" || error?.status === 422) return { error: "Ya existe un usuario con ese correo." };
+    console.error(`[correo] invitación no enviada: ${error?.code ?? "sin código"} · ${error?.message ?? "sin usuario"}`);
+    return { error: errorDeEnvio("enviar la invitación", error) };
   }
   const { error: e2 } = await svc.from("perfil").insert({ user_id: data.user.id, nombre: inv.nombre, nivel: inv.nivel, es_admin: inv.esAdmin, invitado_por: invitadoPor });
   if (e2) {
@@ -58,7 +68,9 @@ export async function reenviarInvitacion(userId: string): Promise<{ error?: stri
   if (error || !data.user?.email) return { error: "No se encontró el usuario." };
   if (data.user.email_confirmed_at) return { error: "Ya aceptó la invitación: si olvidó la clave, que use «¿Olvidaste tu clave?»." };
   const r = await svc.auth.admin.inviteUserByEmail(data.user.email);
-  return r.error ? { error: `No se pudo reenviar (${r.error.message}).` } : {};
+  if (!r.error) return {};
+  console.error(`[correo] invitación no reenviada: ${r.error.code ?? "sin código"} · ${r.error.message}`);
+  return { error: errorDeEnvio("reenviar", r.error) };
 }
 
 export type Cambio = { nivel: Nivel } | { esAdmin: boolean } | { esAprobador: boolean } | { activo: boolean };
