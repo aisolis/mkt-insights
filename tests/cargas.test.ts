@@ -265,6 +265,53 @@ describe.skipIf(!url || !service)("carga mensual contra el Supabase local", () =
     }
   });
 
+  it("equivalencia de marca (0047): la carga queda con el nombre vigente, guarda el original y los resúmenes lo agregan", { timeout: 120_000 }, async () => {
+    const ventas = svc.schema("ventas");
+    const eq = await ventas.from("homologacion").select("valor_homologado, revisar").eq("dimension", "marca").eq("valor_origen", "Cafe Oro").single();
+    expect(eq.data).toEqual({ valor_homologado: "ORO", revisar: false });
+    // Marzo 2025 (convivencia de nombres): el mismo cliente compra «Cafe Oro» y «ORO»; otro cliente, una marca sin equivalencia.
+    const filas = dias(2025, 3, 4).flatMap((fecha) => [
+      { fecha, canal, ventaNeta: 100, marca: "Cafe Oro", cliente: 1 }, { fecha, canal, ventaNeta: 40, marca: "ORO", cliente: 1 },
+      { fecha, canal, ventaNeta: 5, cliente: 2 }]);
+    const id = await subir("marca-cafe-oro-2025.xlsx", await xlsxDePrueba(filas));
+    expect(await procesarCarga(svc, id)).toMatchObject({ estado: "validada", conteo: { cargadas: 12, duplicados: 0 } });
+
+    const lineas = async () => {
+      const r = await ventas.from("hecho").select("marca, marca_origen, venta_neta").eq("carga_id", id);
+      expect(r.error).toBeNull();
+      const n: Record<string, number> = {};
+      for (const x of r.data!) { const k = `${x.marca}|${x.marca_origen}`; n[k] = (n[k] ?? 0) + 1; }
+      return n;
+    };
+    const esperadas = { "ORO|Cafe Oro": 4, "ORO|null": 4, "MARCA PRUEBA|null": 4 };
+    expect(await lineas()).toEqual(esperadas);
+    const resumenes = async () => {
+      const mensual = await ventas.from("resumen_mensual").select("marca, filas, venta_neta").eq("carga_id", id).order("marca");
+      const dim = await ventas.from("resumen_cliente_dim").select("valor, cliente_codigo, venta_neta").eq("carga_id", id).eq("dim", "marca").order("valor");
+      const mes = await ventas.from("carga_mes").select("filas, venta_neta").eq("carga_id", id).single();
+      return { mensual: mensual.data, dim: dim.data, mes: mes.data };
+    };
+    // Las llaves que chocan se agregan: una fila de ORO por producto y una por cliente, con la venta de los dos nombres.
+    const esperado = {
+      mensual: [{ marca: "MARCA PRUEBA", filas: 4, venta_neta: 20 }, { marca: "ORO", filas: 8, venta_neta: 560 }],
+      dim: [{ valor: "MARCA PRUEBA", cliente_codigo: "900002", venta_neta: 20 }, { valor: "ORO", cliente_codigo: "900001", venta_neta: 560 }],
+      mes: { filas: 12, venta_neta: 580 },
+    };
+    expect(await resumenes()).toEqual(esperado);
+
+    // Equivalencia guardada mientras la carga se procesaba (la ingesta leyó la lista de antes): el cierre la aplica, por
+    // los dos caminos (de una vez y por meses).
+    const sinEquivalencia = () => ventas.from("hecho").update({ marca: "Cafe Oro", marca_origen: null }).eq("carga_id", id).eq("marca_origen", "Cafe Oro");
+    expect((await sinEquivalencia()).error).toBeNull();
+    expect((await ventas.rpc("cerrar_carga", { p_carga: id })).error).toBeNull();
+    expect(await lineas()).toEqual(esperadas);
+    expect(await resumenes()).toEqual(esperado);
+    expect((await sinEquivalencia()).error).toBeNull();
+    await cerrarPorMeses(svc, id);
+    expect(await lineas()).toEqual(esperadas);
+    expect(await resumenes()).toEqual(esperado);
+  });
+
   it("el cierre por meses (histórico) deja lo mismo que el cierre de una vez, y se puede repetir", { timeout: 120_000 }, async () => {
     const filas = [...dias(2026, 8, 20), ...dias(2026, 9, 20)].flatMap((fecha) => [
       { fecha, canal, ventaNeta: 1234.5 }, { fecha, canal, ventaNeta: 310.25, duplicar: fecha.getUTCDate() === 3 }]);

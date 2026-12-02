@@ -2,7 +2,7 @@
  * Ingesta del Excel del cubo → ventas.hecho (G2, G7, G10). La usan el script (archivo completo, desde disco) y la
  * app (archivo del mes, desde Storage). Lee en streaming (ExcelJS), normaliza y sube en lotes con un cliente
  * service_role. Las columnas se buscan por nombre según la configuración de la app (S26, columnas.ts): no importa
- * el orden ni cómo se escriban (mayúsculas, tildes, signos). Reglas (SUPUESTOS.md): S2 homologación, S3 flags sin
+ * el orden ni cómo se escriban (mayúsculas, tildes, signos). Reglas (SUPUESTOS.md): S2 homologación (canal y marca), S3 flags sin
  * corregir, S9 serial Excel → fecha, códigos a texto. Un error deja la carga "con_errores" y borra lo que alcanzó a
  * insertar.
  */
@@ -122,11 +122,12 @@ export const MAX_CUARENTENA = 20;
 export async function ingerirXlsx(svc: SupabaseClient, cargaId: string, entrada: string | Readable, avance?: (n: number) => void | Promise<void>,
   intento?: number): Promise<Conteo> {
   const [{ data: h, error: eh }, mapeo] = await Promise.all([
-    svc.schema("ventas").from("homologacion").select("valor_origen, valor_homologado").eq("dimension", "canal"),
+    svc.schema("ventas").from("homologacion").select("dimension, valor_origen, valor_homologado").in("dimension", ["canal", "marca"]),
     leerMapeo(svc),
   ]);
   if (eh) throw new Error(`homologación: ${eh.message}`);
-  const homol = new Map(h.map((r) => [r.valor_origen, r.valor_homologado]));
+  const equivalencias = (dimension: string) => new Map(h.filter((r) => r.dimension === dimension).map((r) => [r.valor_origen, r.valor_homologado]));
+  const homol = equivalencias("canal"), marcas = equivalencias("marca");
   const vistos = new Set<string>();
   const c: Conteo = { leidas: 0, vacias: 0, cargadas: 0, duplicados: 0, discrepancias: 0, seriales: 0, desde: "9999-12-31", hasta: "0000-01-01", hojasIgnoradas: [], columnas: [], cuarentena: [] };
   let lote: Record<string, unknown>[] = [];
@@ -169,11 +170,13 @@ export async function ingerirXlsx(svc: SupabaseClient, cargaId: string, entrada:
       const discrepancia = Math.abs(bruta - desc - neta) > 0.01;
       if (discrepancia) c.discrepancias++;
       const canalOrigen = t("canal_origen");
+      // Equivalencia de marca (0047): la fila queda con el nombre vigente y, si cambió, con el del archivo en marca_origen.
+      const marcaOrigen = t("marca"), marca = marcas.get(marcaOrigen) ?? marcaOrigen;
       const fardos = v("fardos_caja");
       const fila = {
         carga_id: cargaId, hoja, fila_origen: numero,
         fecha: d, anio: f.d.getUTCFullYear(), mes: f.d.getUTCMonth() + 1,
-        ruta: cod("ruta"), empresa: t("empresa"), marca: t("marca"), categoria: t("categoria"), proveedor: t("proveedor"),
+        ruta: cod("ruta"), empresa: t("empresa"), marca, marca_origen: marca === marcaOrigen ? null : marcaOrigen, categoria: t("categoria"), proveedor: t("proveedor"),
         cliente_codigo: cod("cliente_codigo"), cliente_nombre: t("cliente_nombre"), zona: t("zona"), documento: cod("documento"),
         grupo: t("grupo"), canal_origen: canalOrigen, canal: homol.get(canalOrigen) ?? canalOrigen,
         art_codigo: cod("art_codigo"), art_descrip: t("art_descrip"),
@@ -182,7 +185,7 @@ export async function ingerirXlsx(svc: SupabaseClient, cargaId: string, entrada:
         subgrupo: t("subgrupo"), sucursal: t("sucursal"),
         flag_discrepancia: discrepancia, flag_fecha_serial: f.serial, flag_duplicado: false,
       };
-      const clave = JSON.stringify([fila.fecha, fila.ruta, fila.empresa, fila.marca, fila.categoria, fila.proveedor, fila.cliente_codigo, fila.cliente_nombre, fila.zona, fila.documento, fila.grupo, fila.canal_origen, fila.art_codigo, fila.art_descrip, fila.cantidad, bruta, desc, neta, fila.kg, fila.fardos_caja, fila.subgrupo, fila.sucursal]);
+      const clave = JSON.stringify([fila.fecha, fila.ruta, fila.empresa, marcaOrigen, fila.categoria, fila.proveedor, fila.cliente_codigo, fila.cliente_nombre, fila.zona, fila.documento, fila.grupo, fila.canal_origen, fila.art_codigo, fila.art_descrip, fila.cantidad, bruta, desc, neta, fila.kg, fila.fardos_caja, fila.subgrupo, fila.sucursal]);
       if (vistos.has(clave)) { fila.flag_duplicado = true; c.duplicados++; } else vistos.add(clave); // S3: se conserva y se marca
       lote.push(fila);
     } catch (e) {
