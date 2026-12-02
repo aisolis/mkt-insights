@@ -101,7 +101,7 @@ export default async function PresupuestosIa() {
                       {pct === null ? <span className="text-xs text-neutral-500">—</span> : (
                         <div className="flex items-center gap-2">
                           <div className="h-1.5 w-24 bg-neutral-200" role="img" aria-label={`${pct}% del límite usado`}>
-                            <div className={`h-full ${e.agotado ? "bg-red-600" : pct >= 80 ? "bg-amber-500" : "bg-neutral-900"}`} style={{ width: `${pct}%` }} />
+                            <div className={`h-full ${e.agotado ? "bg-red-600" : pct >= 80 ? "bg-amber-500" : "bg-primary"}`} style={{ width: `${pct}%` }} />
                           </div>
                           <span className="text-xs tabular-nums text-neutral-600">{pct}%</span>
                         </div>

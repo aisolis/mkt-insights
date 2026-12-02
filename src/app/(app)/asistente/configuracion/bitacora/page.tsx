@@ -179,7 +179,7 @@ function Filtro({ titulo, children }: { titulo: string; children: React.ReactNod
 function Pastilla({ activa, href, children }: { activa: boolean; href: string; children: React.ReactNode }) {
   return (
     <Link href={href} aria-current={activa ? "page" : undefined}
-      className={`rounded-full border px-3 py-1 text-xs font-medium ${activa ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"}`}>
+      className={`rounded-full border px-3 py-1 text-xs font-medium ${activa ? "border-primary bg-primary text-white" : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"}`}>
       {children}<AvisoEnlace />
     </Link>
   );

@@ -30,7 +30,7 @@ export function FormRegla({ regla, onListo, onCancelar }: { regla?: FilaRegla; o
           {ORDEN_TIPOS.map((t) => (
             <label
               key={t}
-              className={`flex cursor-pointer flex-col gap-1 border p-3 text-sm ${tipo === t ? "border-neutral-900 bg-neutral-50" : "border-neutral-200 hover:border-neutral-400"}`}
+              className={`flex cursor-pointer flex-col gap-1 border p-3 text-sm ${tipo === t ? "border-primary bg-neutral-50" : "border-neutral-200 hover:border-neutral-400"}`}
             >
               <span className="flex items-center gap-2 font-medium">
                 <input type="radio" name="tipo" value={t} checked={tipo === t} onChange={() => setTipo(t)} />

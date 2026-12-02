@@ -128,7 +128,7 @@ function Elemento({ item, numero, total, ocupado, onSubir, onBajar, onQuitar, on
               className="mt-1 w-full resize-y rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm" />
           </label>
           <div className="flex items-center gap-2">
-            <button type="submit" disabled={guardando} className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50">
+            <button type="submit" disabled={guardando} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary/85 disabled:opacity-50">
               {guardando ? "Guardando…" : "Guardar"}
             </button>
             <button type="button" onClick={() => { setEditando(false); setTitulo(item.titulo ?? ""); setNota(item.nota ?? ""); setError(null); }}

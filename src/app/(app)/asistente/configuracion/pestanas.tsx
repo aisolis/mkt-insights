@@ -18,7 +18,7 @@ export function Pestanas() {
         const activa = p.href === "/asistente/configuracion" ? path === p.href : path === p.href || path.startsWith(`${p.href}/`);
         return (
           <Link key={p.href} href={p.href} aria-current={activa ? "page" : undefined}
-            className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm ${activa ? "border-neutral-900 font-medium text-neutral-900" : "border-transparent text-neutral-500 hover:text-neutral-800"}`}>
+            className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm ${activa ? "border-primary font-medium text-neutral-900" : "border-transparent text-neutral-500 hover:text-neutral-800"}`}>
             {p.label}
           </Link>
         );

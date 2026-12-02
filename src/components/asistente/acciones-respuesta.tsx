@@ -81,7 +81,7 @@ export function AccionesRespuesta({ turnoId, valoracion: inicial, enInforme: fij
   }
 
   const boton = (activo: boolean) =>
-    `grid size-8 place-items-center rounded-full border transition disabled:opacity-50 ${activo ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100"}`;
+    `grid size-8 place-items-center rounded-full border transition disabled:opacity-50 ${activo ? "border-primary bg-primary text-white" : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100"}`;
 
   return (
     <div className="mt-3 space-y-2 print:hidden">
@@ -119,7 +119,7 @@ export function AccionesRespuesta({ turnoId, valoracion: inicial, enInforme: fij
             className="w-full resize-y rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-400" />
           <div className="flex items-center gap-2">
             <button type="submit" disabled={ocupado !== null}
-              className="rounded-full bg-neutral-900 px-3 py-1 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50">
+              className="rounded-full bg-primary px-3 py-1 text-xs font-medium text-white hover:bg-primary/85 disabled:opacity-50">
               {ocupado === "valorar" ? "Guardando…" : "Guardar comentario"}
             </button>
             <button type="button" onClick={() => { setComentando(false); setTexto(valoracion.comentario ?? ""); }}

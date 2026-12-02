@@ -423,7 +423,7 @@ export function Chat({ nombre, contexto, contextoTxt, version, inicial, sugerenc
                     Esta conversación ya tiene {preguntas} preguntas. Para un tema nuevo conviene empezar otra: el asistente solo recuerda las últimas.
                   </span>
                   <button type="button" onClick={nueva}
-                    className="flex shrink-0 items-center gap-1 rounded-full bg-neutral-900 px-3 py-1 font-medium text-white hover:bg-neutral-700">
+                    className="flex shrink-0 items-center gap-1 rounded-full bg-primary px-3 py-1 font-medium text-white hover:bg-primary/85">
                     <IconoMas className="size-3.5" /> Nueva conversación
                   </button>
                 </div>
@@ -549,7 +549,7 @@ function Caja({ grande, onPreguntar, enviando, chip, medidor, texto, setTexto, a
         <div className="flex shrink-0 items-center gap-3">
           {medidor}
           <button type="submit" aria-label="Preguntar" disabled={enviando || subiendo || texto.trim().length < 2}
-            className="grid size-9 shrink-0 place-items-center rounded-full bg-neutral-900 text-white transition hover:bg-neutral-700 disabled:bg-neutral-200 disabled:text-neutral-400">
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-white transition hover:bg-primary/85 disabled:bg-neutral-200 disabled:text-neutral-400">
             <FlechaArriba />
           </button>
         </div>
@@ -637,7 +637,7 @@ function SinPresupuesto({ presupuesto, onCambio }: { presupuesto: EstadoPresupue
           </span>
         </p>
         {!presupuesto.pendiente && !abierto && (
-          <button type="button" onClick={() => setAbierto(true)} className="shrink-0 rounded-full bg-neutral-900 px-3 py-1 font-medium text-white hover:bg-neutral-700">
+          <button type="button" onClick={() => setAbierto(true)} className="shrink-0 rounded-full bg-primary px-3 py-1 font-medium text-white hover:bg-primary/85">
             Pedir ampliación
           </button>
         )}
@@ -651,7 +651,7 @@ function SinPresupuesto({ presupuesto, onCambio }: { presupuesto: EstadoPresupue
               className="w-full resize-none rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-sm text-neutral-900 outline-none focus:border-neutral-500" />
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={enviando} className="rounded-full bg-neutral-900 px-3 py-1 font-medium text-white hover:bg-neutral-700 disabled:opacity-50">
+            <button type="submit" disabled={enviando} className="rounded-full bg-primary px-3 py-1 font-medium text-white hover:bg-primary/85 disabled:opacity-50">
               {enviando ? "Enviando…" : "Enviar solicitud"}
             </button>
             <button type="button" onClick={() => setAbierto(false)} className="rounded-full px-3 py-1 font-medium hover:bg-amber-100">Cancelar</button>
@@ -765,7 +765,7 @@ export function RespuestaVista({ r }: { r: Respuesta }) {
 function Pastilla({ activa, onClick, children }: { activa: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={activa}
-      className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${activa ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"}`}>
+      className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${activa ? "border-primary bg-primary text-white" : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100"}`}>
       {children}
     </button>
   );
