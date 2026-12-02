@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { enviarCorreo } from "@/lib/correo";
-import { kpiPeriodo, variacionPorDimension } from "@/lib/semantic/queries";
+import { kpiPeriodo, metasCumplimiento, variacionPorDimension } from "@/lib/semantic/queries";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { alertasCarga } from "./alertas";
 import { camposVacios, type ColumnasHoja } from "./columnas";
@@ -29,7 +29,7 @@ export async function versionPublicada(n: number | null): Promise<VersionResumen
 }
 
 /** El resumen ejecutivo con la sesión de la persona (página y correo al publicar). */
-export const fuenteResumen: FuenteResumen = { version: versionPublicada, kpiPeriodo, variacionPorDimension };
+export const fuenteResumen: FuenteResumen = { version: versionPublicada, kpiPeriodo, variacionPorDimension, metasCumplimiento };
 
 export type EstadoCorreo = "enviado" | "desarrollo" | "error";
 
