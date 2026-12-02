@@ -1,7 +1,7 @@
 /** Metas de venta (G13): lectura de la plantilla y cálculo de cumplimiento, sin base. */
 import { describe, expect, it } from "vitest";
 import { tablaCsv } from "@/lib/cargas/control-bi";
-import { armarTramo, estadoMeta, MetasCumplimiento, opcionesMeta, textoCumplimiento, type FilaMetaReal } from "@/lib/metas/cumplimiento";
+import { armarTramo, estadoMeta, MetasCumplimiento, metasInicio, opcionesMeta, textoCumplimiento, type FilaMetaReal } from "@/lib/metas/cumplimiento";
 import { leerMetas, plantillaCsv, textoNivel } from "@/lib/metas/plantilla";
 
 const CAB = ["Año", "Mes", "Canal", "Marca", "Meta Venta Neta", "Meta Kg"];
@@ -86,5 +86,32 @@ describe("cumplimiento de metas", () => {
   it("el contrato distingue «sin metas» de «con metas»", () => {
     expect(MetasCumplimiento.parse({ disponible: false, motivo: "ambito", meses_meta: [1, 2] })).toMatchObject({ disponible: false });
     expect(() => MetasCumplimiento.parse({ disponible: true, nivel: ["zona"] })).toThrow();
+  });
+});
+
+describe("metas en Inicio", () => {
+  const fila = (canal: string, meta: number | null, real: number): FilaMetaReal => ({ canal, marca: null, meta, meta_kg: null, real, real_kg: 0 });
+  const base = {
+    disponible: true as const, nivel: ["canal" as const], con_kg: false, carga: { id: 1, nombre_archivo: "m.csv", creado_en: "2026-12-01T00:00:00Z" },
+    mes: [fila("Detalle", 100, 90), fila("Mayoreo", 200, 250)], acumulado: [fila("Detalle", 300, 330), fila("Mayoreo", 600, 500)],
+    meses_meta: [1, 2, 3], meses_acumulado: [1, 2, 3], meses_sin_venta: [],
+  };
+
+  it("sin metas o con un ámbito que no las admite, la sección no aparece", () => {
+    expect(metasInicio({ disponible: false, motivo: "sin_meta", meses_meta: [] }, {})).toEqual({ tipo: "oculto" });
+    expect(metasInicio({ disponible: false, motivo: "ambito", meses_meta: [1] }, {})).toEqual({ tipo: "oculto" });
+  });
+
+  it("sin filtros da el total; con un canal, solo ese (sin importar tildes ni mayúsculas)", () => {
+    const todo = metasInicio(base, {});
+    expect(todo).toMatchObject({ tipo: "ok", mes: { total: { meta: 300, real: 340 } }, acumulado: { total: { meta: 900, real: 830 } }, mesesAcumulado: [1, 2, 3] });
+    expect(metasInicio(base, { canal: "DETALLE" })).toMatchObject({ tipo: "ok", filtro: { canal: "Detalle" }, mes: { total: { meta: 100, real: 90, estado: "cerca" } } });
+    expect(metasInicio(base, { canal: "Gobierno" })).toMatchObject({ tipo: "ok", mes: { total: { meta: null } } });
+  });
+
+  it("un filtro que las metas no traen se dice, en vez de comparar el total con una venta filtrada", () => {
+    expect(metasInicio(base, { ruta: "R-01" })).toEqual({ tipo: "sin_comparar", motivo: "Las metas están cargadas por canal: con el filtro de ruta no hay una meta comparable." });
+    expect(metasInicio(base, { canal: "Detalle", marca: "X", art_codigo: "1" })).toMatchObject({ tipo: "sin_comparar", motivo: expect.stringMatching(/filtro de producto y marca/) });
+    expect(metasInicio({ ...base, nivel: [] }, { canal: "Detalle" })).toMatchObject({ tipo: "sin_comparar", motivo: expect.stringMatching(/en un total por mes: con el filtro de canal/) });
   });
 });

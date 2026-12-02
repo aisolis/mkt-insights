@@ -9,6 +9,7 @@ import { SerieChart, type PuntoSerie } from "@/components/dashboard/serie-chart"
 import { Bloque, Cargando, EsqueletoFilas, EsqueletoTarjetas } from "@/components/esqueleto";
 import { LimiteSeccion } from "@/components/fallo";
 import { KpiCard } from "@/components/kpi-card";
+import { Tarjeta as TarjetaMeta } from "@/components/metas/tarjeta";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { avisosPie, mesAnterior, pasosPuente, rangoAcumulado } from "@/lib/dashboard/analisis";
 import { advertencias, bloquesVisibles, leerParams, periodoComparado, queryString, type BloqueInicio } from "@/lib/dashboard/params";
@@ -18,9 +19,10 @@ import {
   type RutasAtipicas, type SeriePunto, type VariacionFila, type VersionVigente,
 } from "@/lib/semantic/contracts";
 import {
-  acumuladoAnio, kpiPeriodo, puentePrecioVolumenMezcla, rutasAtipicas, serieMensual, variacionPorDimension, versionVigente,
+  acumuladoAnio, kpiPeriodo, metasCumplimiento, puentePrecioVolumenMezcla, rutasAtipicas, serieMensual, variacionPorDimension, versionVigente,
 } from "@/lib/semantic/queries";
 import { requerirAcceso } from "@/lib/auth/acceso";
+import { metasInicio, type MetasCumplimiento } from "@/lib/metas/cumplimiento";
 import { filtroProductos } from "@/lib/dashboard/catalogo";
 
 export default async function Inicio(props: PageProps<"/">) {
@@ -54,6 +56,8 @@ export default async function Inicio(props: PageProps<"/">) {
   const kpiOtra = ve("indicadores") ? kpiPeriodo({ version: v, periodo, comparar: otra, filtros }) : null;
   const serie = ve("serie") ? serieMensual({ version: v, anio: periodo.anio, filtros }) : null;
   const serieAnt = ve("serie") ? serieMensual({ version: v, anio: periodo.anio - 1, filtros }) : null;
+  // G13: metas de venta del mes y del acumulado (0048_metas.sql). Sin metas cargadas la sección no aparece.
+  const metas = ve("metas") ? metasCumplimiento({ version: v, periodo }) : null;
   // G9: análisis comercial (0014_analisis.sql).
   const acumulado = ve("acumulado") ? acumuladoAnio({ version: v, periodo, filtros }) : null;
   const atipicas = ve("atipicas") ? rutasAtipicas({ version: v, periodo, filtros, limite: 10 }) : null;
@@ -77,6 +81,16 @@ export default async function Inicio(props: PageProps<"/">) {
         <LimiteSeccion titulo="Indicadores del periodo">
           <Suspense fallback={<Cargando etiqueta="Cargando indicadores…"><EsqueletoTarjetas /></Cargando>}>
             <Kpis kpi={kpi} kpiOtra={kpiOtra} contra={contra} contraOtra={contraOtra} />
+          </Suspense>
+        </LimiteSeccion>
+      ),
+    },
+    metas: metas && {
+      nodo: (
+        // Sin esqueleto: mientras BIA no cargue metas la sección no existe, y no debe asomar para luego desaparecer.
+        <LimiteSeccion titulo="Metas del mes">
+          <Suspense fallback={null}>
+            <MetasSeccion metas={metas} periodo={periodo} filtros={filtros} parcial={meta.periodos.some((p) => p.anio === periodo.anio && p.mes === periodo.mes && !p.cerrado)} />
           </Suspense>
         </LimiteSeccion>
       ),
@@ -224,6 +238,32 @@ async function Kpis({ kpi: kpiP, kpiOtra: kpiOtraP, contra, contraOtra }: { kpi:
       <KpiCard titulo="Precio promedio" valor={precioKg(kpi.precio_kg)} sufijo="/kg" variaciones={vars(kpi, kpiOtra, "precio_kg", contra, contraOtra)} />
       <KpiCard titulo="Clientes con compra" valor={conteo(kpi.clientes_con_compra)} variaciones={vars(kpi, kpiOtra, "clientes_con_compra", contra, contraOtra)} />
     </div>
+  );
+}
+
+/** Metas del mes y del acumulado con los filtros de Inicio (G13). Sin metas, nada; con un filtro que las metas no traen, se dice. */
+async function MetasSeccion({ metas, periodo, filtros, parcial }: { metas: Promise<MetasCumplimiento>; periodo: Periodo; filtros: FiltrosT; parcial: boolean }) {
+  const m = metasInicio(await metas, filtros);
+  if (m.tipo === "oculto") return null;
+  const q = new URLSearchParams({ periodo: `${periodo.anio}-${String(periodo.mes).padStart(2, "0")}` });
+  if (m.tipo === "ok" && m.filtro.canal) q.set("canal", m.filtro.canal);
+  if (m.tipo === "ok" && m.filtro.marca) q.set("marca", m.filtro.marca);
+  const detalle = <Link href={`/metas?${q}`} className="shrink-0 text-xs text-neutral-600 underline">Ver detalle</Link>;
+  if (m.tipo === "sin_comparar") {
+    return <Seccion titulo="Metas del mes" accion={detalle}><p className="max-w-prose text-sm text-neutral-600">{m.motivo}</p></Seccion>;
+  }
+  const meses = m.mesesAcumulado;
+  const seleccion = [m.filtro.canal, m.filtro.marca].filter(Boolean).join(" · ");
+  return (
+    <Seccion titulo={`Metas del mes${seleccion ? ` · ${seleccion}` : ""}`}
+      detalle={`Venta neta facturada contra la meta${parcial ? ` · ${periodoLargo(periodo)} aún no cierra y la meta es del mes completo` : ""}`}
+      accion={detalle}>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <TarjetaMeta titulo={capital(periodoLargo(periodo))} sub="Meta del mes" t={m.mes} />
+        <TarjetaMeta titulo={`Acumulado ${meses.length ? rangoAcumulado(periodo.anio, meses.at(-1)!) : periodo.anio}`}
+          sub={`Meta de ${meses.length === 1 ? "1 mes" : `${meses.length} meses`}${meses.length && meses.length < meses.at(-1)! ? " (solo los que tienen meta)" : ""}`} t={m.acumulado} />
+      </div>
+    </Seccion>
   );
 }
 

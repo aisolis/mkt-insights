@@ -26,7 +26,7 @@ describe("consultaDeVista", () => {
 
   it("conserva las secciones elegidas de Inicio, ya limpias; el arreglo de fábrica no se guarda", () => {
     expect(consultaDeVista("bloques=serie,inventada,indicadores&canal=Mayoreo", periodos, false)).toBe("canal=Mayoreo&bloques=serie%2Cindicadores");
-    expect(consultaDeVista("bloques=indicadores,acumulado,serie,canal,rutas,puente,atipicas&canal=Mayoreo", periodos, false)).toBe("canal=Mayoreo");
+    expect(consultaDeVista("bloques=indicadores,metas,acumulado,serie,canal,rutas,puente,atipicas&canal=Mayoreo", periodos, false)).toBe("canal=Mayoreo");
   });
 
   it("acepta la query string con '?' y quita valores vacíos o con solo espacios", () => {

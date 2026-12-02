@@ -8,10 +8,11 @@ import { capital, fechaCorta, periodoLargo } from "@/lib/format";
 import type { Comparacion, Filtros, Periodo, PeriodoMeta } from "@/lib/semantic/contracts";
 
 /** Secciones de Inicio, en su orden de fábrica. El identificador viaja en la URL: no se renombra. */
-export const BLOQUES_INICIO = ["indicadores", "acumulado", "serie", "canal", "rutas", "puente", "atipicas"] as const;
+export const BLOQUES_INICIO = ["indicadores", "metas", "acumulado", "serie", "canal", "rutas", "puente", "atipicas"] as const;
 export type BloqueInicio = (typeof BLOQUES_INICIO)[number];
 export const NOMBRE_BLOQUE: Record<BloqueInicio, string> = {
   indicadores: "Indicadores del periodo",
+  metas: "Metas del mes",
   acumulado: "Acumulado del año",
   serie: "Venta neta mensual",
   canal: "Variación por canal",

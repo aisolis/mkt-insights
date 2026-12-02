@@ -152,5 +152,6 @@
 - [x] Proyecto alojado: `0048_metas.sql` aplicada el 2-dic-2026
 - [ ] Cargar el presupuesto real cuando BIA lo entregue (hoy no hay archivo; la plantilla se baja de la pantalla)
 - [ ] Que el asistente responda sobre cumplimiento de metas (hoy remite a la pantalla)
-- [ ] Metas en Inicio y en el resumen del mes; exportar el cumplimiento a CSV
+- [x] Metas en Inicio: sección «Metas del mes» (mes y acumulado) con los filtros de canal y marca cuando las metas traen ese nivel; con otros filtros avisa que no hay meta comparable; sin metas no aparece. Quien ya personalizó sus secciones la activa en «Secciones»
+- [ ] Metas en el resumen del mes; exportar el cumplimiento a CSV
 - [ ] Pronóstico de ventas: fuera de alcance hasta que BIA lo autorice (propuesta de Fase 1)

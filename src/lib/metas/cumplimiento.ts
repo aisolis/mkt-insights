@@ -101,3 +101,36 @@ export const textoCumplimiento = (pct: number | null) => (pct === null ? "—" :
 export function opcionesMeta(filas: FilaMetaReal[], dim: "canal" | "marca"): string[] {
   return [...new Set(filas.filter((f) => f.meta !== null).map((f) => f[dim]).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, "es"));
 }
+
+/** Lo que Inicio muestra de las metas con los filtros del dashboard. */
+export type MetasInicio =
+  /** Sin metas del mes, o el ámbito de la persona no admite compararlas: la sección no aparece. */
+  | { tipo: "oculto" }
+  /** Hay metas, pero no a un nivel que admita los filtros puestos. */
+  | { tipo: "sin_comparar"; motivo: string }
+  | { tipo: "ok"; mes: Tramo; acumulado: Tramo; filtro: { canal?: string; marca?: string }; mesesAcumulado: number[] };
+
+const igual = (a: string) => a.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Metas para Inicio. Las metas van al nivel en que BIA las cargó (total, canal, marca o canal y marca): un filtro del
+ * dashboard solo se puede aplicar si las metas traen esa dimensión; con ruta, producto o empresa no hay meta comparable
+ * y se dice, en vez de mostrar el total contra una venta filtrada.
+ */
+export function metasInicio(m: MetasCumplimiento, filtros: { canal?: string; marca?: string; ruta?: string; art_codigo?: string; empresa?: string }): MetasInicio {
+  if (!m.disponible) return { tipo: "oculto" };
+  const nivel = m.nivel.length ? `por ${m.nivel.join(" y ")}` : "en un total por mes";
+  const fuera = [
+    filtros.ruta && "ruta", filtros.art_codigo && "producto", filtros.empresa && "empresa",
+    filtros.canal && !m.nivel.includes("canal") && "canal", filtros.marca && !m.nivel.includes("marca") && "marca",
+  ].filter((x): x is string => !!x);
+  if (fuera.length) return { tipo: "sin_comparar", motivo: `Las metas están cargadas ${nivel}: con el filtro de ${fuera.join(" y ")} no hay una meta comparable.` };
+  // El nombre del filtro viene del catálogo de la versión; el de la fila, de la venta o de la plantilla: se emparejan sin tildes ni mayúsculas.
+  const nombre = (dim: "canal" | "marca") => {
+    const pedido = filtros[dim];
+    if (!pedido) return undefined;
+    return [...m.mes, ...m.acumulado].find((f) => f[dim] !== null && igual(f[dim]!) === igual(pedido))?.[dim] ?? pedido;
+  };
+  const filtro = { canal: nombre("canal"), marca: nombre("marca") };
+  return { tipo: "ok", mes: armarTramo(m.mes, m.con_kg, filtro), acumulado: armarTramo(m.acumulado, m.con_kg, filtro), filtro, mesesAcumulado: m.meses_acumulado };
+}
