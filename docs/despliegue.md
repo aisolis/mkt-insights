@@ -16,7 +16,7 @@ Entorno compartido para desarrollar y revisar. **Sin ventas reales**: la base ti
 - Auth: registro cerrado (solo por invitación), clave de 10+ caracteres con letras y números, 2FA TOTP activo, códigos de correo válidos 24 h, URLs permitidas `localhost:3000` y la de Vercel.
 - Archivos privados: `cargas` (50 MB), `conocimiento` (20 MB), `controles-bi` (1 MB).
 
-**Pendiente:** el correo propio con Resend (sección siguiente). Hasta aplicarlo, Supabase usa su correo de prueba, que solo llega a miembros de la organización y manda 2 por hora, con las plantillas en inglés; por eso las cuentas se crean sin correo (más abajo).
+**Correo:** las invitaciones y la recuperación de clave salen por Resend desde `foresight.biahnd.website`, con las plantillas en español (aplicado el 2-dic-2026; sección siguiente). Falta poner `RESEND_API_KEY` y `RESEND_FROM` en Vercel para el resumen al publicar.
 
 ## Correo con Resend
 
