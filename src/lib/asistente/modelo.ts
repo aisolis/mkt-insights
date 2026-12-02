@@ -69,8 +69,10 @@ export type Uso = {
   sinCosto: { entrada: number; salida: number }; sinUso: number;
   /** De los tokens de entrada, los que el proveedor sirvió de su caché de prompt (si lo informa; si no, no suma). */
   tokensCache: number;
+  /** Tokens de entrada de la llamada más grande: lo que llegó a ocupar del contexto del modelo (ver uso-contexto.ts). */
+  contextoTokens: number;
 };
-export const usoVacio = (): Uso => ({ llamadas: 0, tokensEntrada: 0, tokensSalida: 0, costoUsd: 0, sinCosto: { entrada: 0, salida: 0 }, sinUso: 0, tokensCache: 0 });
+export const usoVacio = (): Uso => ({ llamadas: 0, tokensEntrada: 0, tokensSalida: 0, costoUsd: 0, sinCosto: { entrada: 0, salida: 0 }, sinUso: 0, tokensCache: 0, contextoTokens: 0 });
 
 const entero = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
 
@@ -85,6 +87,7 @@ export function sumarUso(uso: Uso, usage: unknown) {
     return;
   }
   uso.tokensEntrada += entrada ?? 0;
+  if (entrada !== null) uso.contextoTokens = Math.max(uso.contextoTokens, entrada);
   uso.tokensSalida += salida ?? 0;
   const detalle = u?.prompt_tokens_details;
   uso.tokensCache += entero(detalle && typeof detalle === "object" ? (detalle as Record<string, unknown>).cached_tokens : null) ?? 0;

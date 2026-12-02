@@ -9,7 +9,7 @@ import { acotarMemoria, memoriaDe } from "@/lib/asistente/memoria";
 import { terminosEnPregunta } from "@/lib/asistente/glosario";
 import { glosarioActivo } from "@/lib/asistente/glosario-servidor";
 import { reglasActivas } from "@/lib/asistente/reglas-servidor";
-import { columnasUso, modeloParaPregunta } from "@/lib/asistente/config-servidor";
+import { columnasUso, contextoUsado, modeloParaPregunta } from "@/lib/asistente/config-servidor";
 import { usoVacio } from "@/lib/asistente/modelo";
 import { conPresupuesto } from "@/lib/asistente/presupuesto";
 import { presupuestoDe } from "@/lib/asistente/presupuesto-servidor";
@@ -134,7 +134,9 @@ export async function POST(request: Request) {
       estado: respuesta.estado, modo: respuesta.modo, texto: respuesta.texto, respuesta, error: null, duracion_ms,
     });
     // turnoId: para valorar la respuesta o agregarla al informe (null si la bitácora falló).
-    return Response.json({ ...respuesta, turnoId, ...(await cierre()) });
+    // usoContexto: qué parte del contexto del modelo ocupó la pregunta (null con el análisis automático).
+    const usoCtx = respuesta.modo === "modelo" ? await contextoUsado(uso, modelo?.modelo ?? null).catch(() => null) : null;
+    return Response.json({ ...respuesta, turnoId, usoContexto: usoCtx, ...(await cierre()) });
   } catch (e) {
     const mensaje = e instanceof Error ? e.message : String(e);
     const duracion_ms = Date.now() - inicio;

@@ -9,6 +9,7 @@ import {
   configModelo, decidirModelo, modeloPermitido, modeloPorDefecto, modelosPermitidos, usoVacio, type ConfigModelo, type Decision, type Uso,
 } from "./modelo";
 import { usd } from "./dinero";
+import { usoContexto, type UsoContexto } from "./uso-contexto";
 import { reglasActivas } from "./reglas-servidor";
 import { responder } from "./responder";
 
@@ -105,6 +106,16 @@ export async function columnasUso(uso: Uso, modelo: string | null): Promise<Colu
     tokens_entrada: sinDatos ? null : uso.tokensEntrada, tokens_salida: sinDatos ? null : uso.tokensSalida,
     costo_usd: sinDatos ? null : Number(costo.toFixed(8)), costo_estimado: estimado,
   };
+}
+
+/**
+ * Qué parte del contexto del modelo ocupó la pregunta (para el indicador del chat). El tamaño de contexto sale del
+ * catálogo de OpenRouter; null si no hubo llamada con datos o el catálogo no lo informa.
+ */
+export async function contextoUsado(uso: Uso, modelo: string | null): Promise<UsoContexto | null> {
+  if (!modelo || !uso.contextoTokens) return null;
+  const m = (await catalogoCompleto()).modelos.find((x) => x.id === modelo);
+  return usoContexto(uso.contextoTokens, m?.contexto);
 }
 
 /** Tope en dólares: mayor que cero, con centavos; null = sin tope. */

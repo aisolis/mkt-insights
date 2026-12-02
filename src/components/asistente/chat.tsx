@@ -10,6 +10,7 @@ import type { ConversacionResumen, TurnoGuardado, Valoracion } from "@/lib/asist
 import { usd } from "@/lib/asistente/dinero";
 import { textoResolucion, type EstadoPresupuesto, type Resolucion } from "@/lib/asistente/presupuesto";
 import type { Respuesta, Visual } from "@/lib/asistente/tipos";
+import { detalleContexto, nivelContexto, pctContexto, type UsoContexto } from "@/lib/asistente/uso-contexto";
 import { TIPOS, type Cita } from "@/lib/conocimiento/tipos";
 import { fechaCorta, lempiras, mesNombre, capital } from "@/lib/format";
 import {
@@ -96,6 +97,8 @@ export function Chat({ nombre, contexto, contextoTxt, version, inicial, sugerenc
   });
   const [turnos, setTurnos] = useState<Intercambio[]>(() => aIntercambios(abierta?.turnos ?? []));
   const [preguntas, setPreguntas] = useState(abierta?.conversacion.preguntas ?? 0);
+  // Qué parte del contexto del modelo ocupó la última pregunta de esta conversación (se sabe al responder con IA).
+  const [usoCtx, setUsoCtx] = useState<UsoContexto | null>(null);
   const [adjuntos, setAdjuntos] = useState<AdjuntoVista[]>(abierta?.adjuntos ?? []);
   const [avisoAdjunto, setAvisoAdjunto] = useState<string | null>(null);
   const [borrador, setBorrador] = useState("");
@@ -123,9 +126,11 @@ export function Chat({ nombre, contexto, contextoTxt, version, inicial, sugerenc
         body: JSON.stringify(actual ? { pregunta, conversacionId: actual.id } : { pregunta, contexto }),
       });
       const json = await res.json();
-      const { conversacionId, preguntas: n, conversacion, turnoId, presupuesto: p, ...resto } = json as {
+      const { conversacionId, preguntas: n, conversacion, turnoId, presupuesto: p, usoContexto: uc, ...resto } = json as {
         conversacionId?: string; preguntas?: number; conversacion?: ConversacionResumen; turnoId?: number | null; error?: string; presupuesto?: EstadoPresupuesto;
+        usoContexto?: UsoContexto | null;
       };
+      if (res.ok) setUsoCtx(uc ?? null);
       if (p) setPresupuesto(p);
       if (conversacion) ponerEnLista(conversacion);
       // Una conversación que empezó con un adjunto recibe su título con la primera pregunta.
@@ -221,6 +226,7 @@ export function Chat({ nombre, contexto, contextoTxt, version, inicial, sugerenc
     setAdjuntos([]);
     setAvisoAdjunto(null);
     setPreguntas(0);
+    setUsoCtx(null);
     setCargando(false);
     setPanelAbierto(false);
     fijarUrl(null, true);
@@ -236,6 +242,7 @@ export function Chat({ nombre, contexto, contextoTxt, version, inicial, sugerenc
     setAdjuntos([]);
     setAvisoAdjunto(null);
     setPreguntas(resumen?.preguntas ?? 0);
+    setUsoCtx(null);
     setCargando(true);
     fijarUrl(id);
     try {
@@ -318,7 +325,7 @@ export function Chat({ nombre, contexto, contextoTxt, version, inicial, sugerenc
       {conIa && presupuesto.agotado && <div className="mb-2"><SinPresupuesto presupuesto={presupuesto} onCambio={setPresupuesto} /></div>}
     </>
   );
-  const cajaAdjuntos = { texto: borrador, setTexto: setBorrador, adjuntos, subiendo, aviso: avisoAdjunto, onAdjuntar: (f: File) => void adjuntar(f), onQuitar: (a: AdjuntoVista) => void quitarAdjunto(a) };
+  const cajaAdjuntos = { medidor: usoCtx && <MedidorContexto u={usoCtx} />, texto: borrador, setTexto: setBorrador, adjuntos, subiendo, aviso: avisoAdjunto, onAdjuntar: (f: File) => void adjuntar(f), onQuitar: (a: AdjuntoVista) => void quitarAdjunto(a) };
   const panel = (
     <PanelConversaciones conversaciones={lista} activa={activa?.id ?? null} ocupado={enviando}
       onNueva={nueva} onAbrir={(id) => void abrir(id)} onRenombrar={renombrar} onArchivar={archivar} />
@@ -432,6 +439,26 @@ export function Chat({ nombre, contexto, contextoTxt, version, inicial, sugerenc
   );
 }
 
+/**
+ * Qué tanto del contexto del modelo ocupó la última pregunta: instrucciones, memoria de la conversación, resultados
+ * de las consultas, documentos y adjuntos. Cuando se acerca al tope conviene empezar otra conversación.
+ */
+function MedidorContexto({ u }: { u: UsoContexto }) {
+  const nivel = nivelContexto(u.pct);
+  const color = nivel === "alto" ? "bg-red-500" : nivel === "medio" ? "bg-amber-500" : "bg-emerald-500";
+  const explicacion = `Contexto usado por la IA en tu última pregunta: ${detalleContexto(u)}. Cuenta las instrucciones, lo que recuerda de la conversación, los datos consultados, los documentos y tus adjuntos.${nivel === "alto" ? " Está casi lleno: conviene empezar otra conversación." : ""}`;
+  return (
+    <span role="img" title={explicacion} aria-label={`Contexto usado: ${pctContexto(u.pct)} (${detalleContexto(u)})`}
+      className="flex items-center gap-1.5 text-xs text-neutral-500 tabular-nums">
+      <span className="hidden sm:inline">Contexto</span>
+      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-neutral-200" aria-hidden>
+        <span className={`block h-full rounded-full ${color}`} style={{ width: `${Math.max(4, u.pct)}%` }} />
+      </span>
+      <span className={nivel === "alto" ? "font-medium text-red-700" : undefined}>{pctContexto(u.pct)}</span>
+    </span>
+  );
+}
+
 function Cargando() {
   return (
     <div className="space-y-4" aria-live="polite" aria-busy="true">
@@ -473,8 +500,8 @@ function ChipContexto({ texto, contexto }: { texto: string; contexto: string }) 
 }
 
 /** Caja de pregunta: crece con el texto; Enter envía y Shift+Enter baja de línea. */
-function Caja({ grande, onPreguntar, enviando, chip, texto, setTexto, adjuntos, subiendo, aviso, onAdjuntar, onQuitar }: {
-  grande?: boolean; onPreguntar: (p: string) => Promise<boolean>; enviando: boolean; chip: React.ReactNode;
+function Caja({ grande, onPreguntar, enviando, chip, medidor, texto, setTexto, adjuntos, subiendo, aviso, onAdjuntar, onQuitar }: {
+  grande?: boolean; onPreguntar: (p: string) => Promise<boolean>; enviando: boolean; chip: React.ReactNode; medidor?: React.ReactNode;
   /** El borrador vive en el chat: adjuntar un archivo abre la conversación y cambia de caja sin perder lo escrito. */
   texto: string; setTexto: (t: string) => void;
   adjuntos: AdjuntoVista[]; subiendo: boolean; aviso: string | null; onAdjuntar: (f: File) => void; onQuitar: (a: AdjuntoVista) => void;
@@ -519,10 +546,13 @@ function Caja({ grande, onPreguntar, enviando, chip, texto, setTexto, adjuntos, 
           </button>
           {chip}
         </div>
-        <button type="submit" aria-label="Preguntar" disabled={enviando || subiendo || texto.trim().length < 2}
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-neutral-900 text-white transition hover:bg-neutral-700 disabled:bg-neutral-200 disabled:text-neutral-400">
-          <FlechaArriba />
-        </button>
+        <div className="flex shrink-0 items-center gap-3">
+          {medidor}
+          <button type="submit" aria-label="Preguntar" disabled={enviando || subiendo || texto.trim().length < 2}
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-neutral-900 text-white transition hover:bg-neutral-700 disabled:bg-neutral-200 disabled:text-neutral-400">
+            <FlechaArriba />
+          </button>
+        </div>
       </div>
     </form>
   );
