@@ -30,7 +30,7 @@
 - [x] Perfiles y accesos (admin): invitar, reenviar, Estándar/Plus, admin, desactivar/reactivar
 - [x] `npm run invitar -- correo "Nombre" plus --admin` para el primer admin
 - [x] Correo de Auth por Resend listo para aplicar: `npm run correo:auth` configura SMTP, plantillas de `supabase/templates` y límite por hora; pasos en `docs/despliegue.md`
-- [ ] Proyecto alojado: verificar el dominio remitente en Resend (DNS de BIA) y correr `npm run correo:auth -- --nube --aplicar`; Site URL = dominio de Vercel, activar TOTP, mismo `minimum_password_length` y `password_requirements`, `otp_expiry` 24 h
+- [x] Proyecto alojado: dominio `foresight.biahnd.website` verificado en Resend y `npm run correo:auth -- --nube --aplicar` aplicado el 2-dic-2026 (SMTP de Resend, plantillas en español, 100 correos por hora); invitación y recuperación probadas con un correo real. Site URL = dominio de Vercel; TOTP, clave y `otp_expiry` ya estaban aplicados (`docs/despliegue.md`)
 - [ ] Invitar a Nati (Plus + admin) en el proyecto alojado y probar el flujo con su correo real
 - [ ] Vista para admin de la bitácora del asistente (hoy cada usuario solo ve la suya)
 - [ ] Definir con Nati quién es Plus y quién Estándar (S11: no hay matriz)
@@ -139,6 +139,13 @@
 - [ ] ¿Exigir control de BI que coincida para publicar? Hoy se puede publicar sin conciliar, con motivo
 - [ ] Decidir con BIA (Q15) si quien aprueba puede publicar la misma carga
 
+
+## G12 — Desglose de ventas
+- [x] Pantalla Desglose (`/desglose`, Estándar y Plus): venta neta del periodo por marca, categoría, producto, canal, ruta, zona, sucursal o empresa contra el periodo comparado, con parte del total, acumulado y «N de M hacen el 80 % de la venta»; orden por venta o por variación; mismos filtros y URL que Inicio; exportación CSV completa (`/api/exportar/desglose`, queda en la bitácora). Sin migración: usa `ventas.variacion_por_dimension`
+- [x] Clic en una marca, producto, canal o ruta: abre Inicio con ese filtro; «Ver todas» en «Rutas que más contribuyen» lleva al desglose por ruta
+- [ ] Filtrar Inicio por zona, sucursal, empresa y categoría (hoy solo se desglosa por ellas: hace falta sumarlas a los filtros de las funciones SQL)
+- [ ] Volumen (kg) y precio por kg en el desglose (la función solo devuelve venta neta)
+- [ ] Asistente: abrirlo desde el desglose con la dimensión elegida como contexto
 
 ## G13 — Metas vs. real
 - [x] Plantilla de metas (año, mes, canal y marca opcionales, venta neta y kg opcional), subida por admin o aprobador con historial, y pantalla «Metas vs. real» para todos: cumplimiento del mes y acumulado, por canal o marca, con el ámbito de cada persona (S34) — `0048_metas.sql`
