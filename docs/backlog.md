@@ -154,5 +154,5 @@
 - [ ] Que el asistente responda sobre cumplimiento de metas (hoy remite a la pantalla)
 - [x] Metas en Inicio: sección «Metas del mes» (mes y acumulado) con los filtros de canal y marca cuando las metas traen ese nivel; con otros filtros avisa que no hay meta comparable; sin metas no aparece. Quien ya personalizó sus secciones la activa en «Secciones»
 - [x] Metas en el resumen del mes: bloque «Metas de venta» (mes y acumulado, cuántas metas se cumplieron y las más lejanas) en la página y una línea en el correo al publicar; sin metas del mes no aparece, y si la consulta de metas falla el resumen sale sin el bloque
-- [ ] Exportar el cumplimiento de metas a CSV
+- [x] Exportar «Metas vs. real» a CSV: el mes y el acumulado, renglón por renglón, con el filtro de la pantalla, versión, corte y archivo de metas; queda en la bitácora de exportaciones
 - [ ] Pronóstico de ventas: fuera de alcance hasta que BIA lo autorice (propuesta de Fase 1)

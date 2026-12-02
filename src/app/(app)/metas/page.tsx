@@ -144,6 +144,12 @@ export default async function Metas(props: PageProps<"/metas">) {
               <Tarjeta titulo={`Acumulado ${rangoAcum}`} sub={`Meta de ${mesesAcum.length === 1 ? "1 mes" : `${mesesAcum.length} meses`}`} t={tAcum} />
             </div>
 
+            <p className="text-right text-sm">
+              <a href={`/api/exportar/metas?${new URLSearchParams({ periodo: clave(periodo), ...(canal ? { canal } : {}), ...(marca ? { marca } : {}) })}`}
+                download className="underline underline-offset-2">Exportar a CSV</a>
+              <span className="text-neutral-500"> · el mes y el acumulado, con cifras exactas</span>
+            </p>
+
             {m.nivel.length > 0 && (
               <section className="border border-neutral-200 bg-white">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 p-3">

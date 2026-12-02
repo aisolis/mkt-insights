@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { tablaCsv } from "@/lib/cargas/control-bi";
 import { armarTramo, estadoMeta, MetasCumplimiento, metasInicio, metasResumen, opcionesMeta, textoCumplimiento, type FilaMetaReal } from "@/lib/metas/cumplimiento";
+import { CABECERA_METAS_CSV, filasMetasCsv } from "@/lib/metas/exportar";
 import { leerMetas, plantillaCsv, textoNivel } from "@/lib/metas/plantilla";
 
 const CAB = ["Año", "Mes", "Canal", "Marca", "Meta Venta Neta", "Meta Kg"];
@@ -141,5 +142,29 @@ describe("metas en el resumen del mes", () => {
     expect(total.frase).toBe("Meta de marzo 2026: 110.0 % de cumplimiento (L 330 de L 300; L 30 por encima).");
     expect(metasResumen({ disponible: false, motivo: "sin_meta", meses_meta: [] }, "marzo 2026", dinero)).toBeNull();
     expect(metasResumen({ ...base, mes: [fila("Gobierno", null, 40)] }, "marzo 2026", dinero)).toBeNull();
+  });
+});
+
+describe("exportación de metas a CSV", () => {
+  const m = {
+    disponible: true as const, nivel: ["canal" as const], con_kg: true, carga: { id: 1, nombre_archivo: "metas-2026.csv", creado_en: "2026-12-01T00:00:00Z" },
+    mes: [{ canal: "Detalle", marca: null, meta: 100, meta_kg: 10, real: 90.5, real_kg: 12 }, { canal: "Gobierno", marca: null, meta: null, meta_kg: null, real: 40, real_kg: 3 }],
+    acumulado: [{ canal: "Detalle", marca: null, meta: 300, meta_kg: 30, real: 330, real_kg: 33 }],
+    meses_meta: [1, 2, 3], meses_acumulado: [1, 2, 3], meses_sin_venta: [],
+  };
+  const origen = { periodo: { anio: 2026, mes: 3 }, version: 7, fecha_corte: "2026-04-05", conciliada_bi: false };
+
+  it("una fila por renglón y tramo, con cifras exactas y de dónde salieron", () => {
+    const filas = filasMetasCsv(m, origen);
+    expect(filas.every((f) => f.length === CABECERA_METAS_CSV.length)).toBe(true);
+    expect(filas).toEqual([
+      ["mes", "2026-03", "3", "Detalle", "", "100.00", "90.50", "90.50", "-9.50", "Cerca", "10.00", "12.00", "120.00", "v7", "2026-04-05", "no", "metas-2026.csv"],
+      ["mes", "2026-03", "3", "Gobierno", "", "", "40.00", "", "", "Sin meta", "", "", "", "v7", "2026-04-05", "no", "metas-2026.csv"],
+      ["acumulado", "2026-03", "1 2 3", "Detalle", "", "300.00", "330.00", "110.00", "30.00", "Cumplida", "30.00", "33.00", "110.00", "v7", "2026-04-05", "no", "metas-2026.csv"],
+    ]);
+  });
+
+  it("respeta el filtro de la pantalla", () => {
+    expect(filasMetasCsv(m, origen, { canal: "Gobierno" }).map((f) => [f[0], f[3]])).toEqual([["mes", "Gobierno"]]);
   });
 });
