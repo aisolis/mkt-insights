@@ -1,7 +1,7 @@
 /** Metas de venta (G13): lectura de la plantilla y cálculo de cumplimiento, sin base. */
 import { describe, expect, it } from "vitest";
 import { tablaCsv } from "@/lib/cargas/control-bi";
-import { armarTramo, estadoMeta, MetasCumplimiento, metasInicio, opcionesMeta, textoCumplimiento, type FilaMetaReal } from "@/lib/metas/cumplimiento";
+import { armarTramo, estadoMeta, MetasCumplimiento, metasInicio, metasResumen, opcionesMeta, textoCumplimiento, type FilaMetaReal } from "@/lib/metas/cumplimiento";
 import { leerMetas, plantillaCsv, textoNivel } from "@/lib/metas/plantilla";
 
 const CAB = ["Año", "Mes", "Canal", "Marca", "Meta Venta Neta", "Meta Kg"];
@@ -113,5 +113,33 @@ describe("metas en Inicio", () => {
     expect(metasInicio(base, { ruta: "R-01" })).toEqual({ tipo: "sin_comparar", motivo: "Las metas están cargadas por canal: con el filtro de ruta no hay una meta comparable." });
     expect(metasInicio(base, { canal: "Detalle", marca: "X", art_codigo: "1" })).toMatchObject({ tipo: "sin_comparar", motivo: expect.stringMatching(/filtro de producto y marca/) });
     expect(metasInicio({ ...base, nivel: [] }, { canal: "Detalle" })).toMatchObject({ tipo: "sin_comparar", motivo: expect.stringMatching(/en un total por mes: con el filtro de canal/) });
+  });
+});
+
+describe("metas en el resumen del mes", () => {
+  const fila = (canal: string, meta: number | null, real: number): FilaMetaReal => ({ canal, marca: null, meta, meta_kg: null, real, real_kg: 0 });
+  const base = {
+    disponible: true as const, nivel: ["canal" as const], con_kg: false, carga: { id: 1, nombre_archivo: "m.csv", creado_en: "2026-12-01T00:00:00Z" },
+    mes: [fila("Detalle", 100, 30), fila("Mayoreo", 200, 250), fila("Moderno", 100, 95), fila("Gobierno", null, 40)],
+    acumulado: [fila("Detalle", 300, 330), fila("Mayoreo", 600, 500)],
+    meses_meta: [1, 2, 3], meses_acumulado: [1, 2, 3], meses_sin_venta: [],
+  };
+  const dinero = (v: number) => `L ${v}`;
+
+  it("da los dos totales, cuántas metas se cumplieron y las más lejanas, de peor a mejor", () => {
+    const r = metasResumen(base, "marzo 2026", dinero)!;
+    expect(r.mes).toMatchObject({ meta: 400, real: 375, estado: "cerca" });
+    expect(r.acumulado).toMatchObject({ meta: 900, real: 830 });
+    expect(r).toMatchObject({ nivel: "canal", conMeta: 3, cumplidas: 1, realSinMeta: 40, mesesAcumulado: [1, 2, 3] });
+    expect(r.rezagadas).toEqual([{ nombre: "Detalle", pct: 30 }, { nombre: "Moderno", pct: 95 }]);
+    expect(r.frase).toBe("Meta de marzo 2026: 93.8 % de cumplimiento (L 375 de L 400; faltan L 25).");
+  });
+
+  it("con meta total no lista renglones; sin metas del mes no hay bloque", () => {
+    const total = metasResumen({ ...base, nivel: [], mes: [{ canal: null, marca: null, meta: 300, meta_kg: null, real: 330, real_kg: 0 }] }, "marzo 2026", dinero)!;
+    expect(total).toMatchObject({ nivel: null, conMeta: 0, cumplidas: 0, rezagadas: [] });
+    expect(total.frase).toBe("Meta de marzo 2026: 110.0 % de cumplimiento (L 330 de L 300; L 30 por encima).");
+    expect(metasResumen({ disponible: false, motivo: "sin_meta", meses_meta: [] }, "marzo 2026", dinero)).toBeNull();
+    expect(metasResumen({ ...base, mes: [fila("Gobierno", null, 40)] }, "marzo 2026", dinero)).toBeNull();
   });
 });

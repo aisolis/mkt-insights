@@ -5,6 +5,8 @@ import { requerirAcceso } from "@/lib/auth/acceso";
 import { pctTexto, rutaResumen, datosResumen, type Explicacion, type Indicador } from "@/lib/cargas/resumen";
 import { fuenteResumen, versiones } from "@/lib/cargas/servidor";
 import { capital, fechaCorta, fechaLocal, lempirasCompacto, periodoCorto, periodoLargo } from "@/lib/format";
+import { rangoAcumulado } from "@/lib/dashboard/analisis";
+import { textoCumplimiento, type Cumplimiento, type MetasResumen } from "@/lib/metas/cumplimiento";
 import { BotonImprimir } from "./imprimir";
 
 /**
@@ -94,6 +96,8 @@ export default async function Resumen(props: PageProps<"/resumen">) {
         </table>
       </section>
 
+      {r.metas && <BloqueMetas m={r.metas} periodo={r.periodo} />}
+
       {r.explicaciones.map((e) => <BloqueExplicacion key={e.contra} e={e} />)}
 
       <p className="text-xs text-neutral-500">
@@ -119,6 +123,54 @@ function FilaIndicador({ i }: { i: Indicador }) {
 }
 
 const signo = (v: number) => `${v >= 0 ? "+" : "−"}${lempirasCompacto(Math.abs(v))}`;
+
+/** G13: la meta del mes y del acumulado contra lo vendido. Solo aparece si el mes tiene metas cargadas. */
+function BloqueMetas({ m, periodo }: { m: MetasResumen; periodo: { anio: number; mes: number } }) {
+  const meses = m.mesesAcumulado;
+  const filas: { nombre: string; c: Cumplimiento }[] = [
+    { nombre: capital(periodoLargo(periodo)), c: m.mes },
+    ...(meses.length ? [{ nombre: `Acumulado ${rangoAcumulado(periodo.anio, meses.at(-1)!)}${meses.length < meses.at(-1)! ? ` (${meses.length} meses con meta)` : ""}`, c: m.acumulado }] : []),
+  ];
+  return (
+    <section className="resumen-bloque space-y-2">
+      <h2 className="text-sm font-semibold">Metas de venta</h2>
+      <div className="border border-neutral-200 bg-white">
+        <table className="w-full text-sm tabular-nums">
+          <thead className="text-xs text-neutral-500">
+            <tr className="border-b border-neutral-200">
+              <th className="p-3 text-left font-medium">Tramo</th>
+              <th className="p-3 text-right font-medium">Meta</th>
+              <th className="p-3 text-right font-medium">Vendido</th>
+              <th className="p-3 text-right font-medium">Cumplimiento</th>
+              <th className="p-3 text-right font-medium">Diferencia</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map(({ nombre, c }) => (
+              <tr key={nombre} className="border-b border-neutral-100 last:border-0">
+                <td className="p-3">{nombre}</td>
+                <td className="p-3 text-right">{c.meta === null ? "—" : lempirasCompacto(c.meta)}</td>
+                <td className="p-3 text-right">{lempirasCompacto(c.real)}</td>
+                <td className={`p-3 text-right text-base font-semibold ${c.estado === "cumplida" ? "text-emerald-700" : c.estado === "cerca" ? "text-amber-700" : c.estado === "abajo" ? "text-red-700" : "text-neutral-500"}`}>
+                  {textoCumplimiento(c.pct)}
+                </td>
+                <td className={`p-3 text-right ${c.diferencia === null ? "text-neutral-500" : c.diferencia >= 0 ? "text-emerald-700" : "text-red-700"}`}>
+                  {c.diferencia === null ? "—" : signo(c.diferencia)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-neutral-600">
+        {m.nivel && m.conMeta > 0 && <>Cumplieron la meta del mes {m.cumplidas} de {m.conMeta} (metas por {m.nivel}).{" "}</>}
+        {m.rezagadas.length > 0 && <>Más lejos de su meta: {m.rezagadas.map((x) => `${x.nombre} (${textoCumplimiento(x.pct)})`).join(", ")}.{" "}</>}
+        {m.realSinMeta > 0 && <>Hay {lempirasCompacto(m.realSinMeta)} vendidos donde no hay meta; no entran en el cumplimiento.{" "}</>}
+        <Link href={`/metas?periodo=${periodo.anio}-${String(periodo.mes).padStart(2, "0")}`} className="resumen-no-imprimir underline">Ver el detalle</Link>
+      </p>
+    </section>
+  );
+}
 
 function BloqueExplicacion({ e }: { e: Explicacion }) {
   const contra = periodoLargo(e.periodo);

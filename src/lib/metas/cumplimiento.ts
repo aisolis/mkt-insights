@@ -134,3 +134,39 @@ export function metasInicio(m: MetasCumplimiento, filtros: { canal?: string; mar
   const filtro = { canal: nombre("canal"), marca: nombre("marca") };
   return { tipo: "ok", mes: armarTramo(m.mes, m.con_kg, filtro), acumulado: armarTramo(m.acumulado, m.con_kg, filtro), filtro, mesesAcumulado: m.meses_acumulado };
 }
+
+/** Lo que el resumen del mes dice de las metas: los dos totales y, si las metas van por canal o marca, cuántas se cumplieron. */
+export type MetasResumen = {
+  mes: Cumplimiento; acumulado: Cumplimiento; mesesAcumulado: number[];
+  /** «canal», «marca» o «canal y marca»; null si la meta es un total por mes. */
+  nivel: string | null;
+  /** Renglones con meta del mes y cuántos la cumplieron (0 y 0 con meta total). */
+  conMeta: number; cumplidas: number;
+  /** Hasta tres renglones con meta que quedaron más lejos de cumplirla, del más lejano al menos. */
+  rezagadas: { nombre: string; pct: number }[];
+  /** Venta del mes donde no hay meta (no entra en el cumplimiento). */
+  realSinMeta: number;
+  frase: string;
+};
+
+/**
+ * Metas para el resumen del mes, sin filtros. null si el mes no tiene metas (o el ámbito de quien consulta no las
+ * admite): el resumen sale igual, sin ese bloque. `dinero` da formato a los lempiras (lo pasa quien llama para no atar
+ * este módulo al formato de pantalla).
+ */
+export function metasResumen(m: MetasCumplimiento, nombreMes: string, dinero: (v: number) => string): MetasResumen | null {
+  if (!m.disponible) return null;
+  const mes = armarTramo(m.mes, m.con_kg), acumulado = armarTramo(m.acumulado, m.con_kg);
+  if (mes.total.meta === null) return null;
+  const filas = m.nivel.length ? mes.filas.filter((f) => f.meta !== null && f.pct !== null) : [];
+  const rezagadas = filas.filter((f) => f.estado !== "cumplida").sort((a, b) => a.pct! - b.pct!).slice(0, 3)
+    .map((f) => ({ nombre: [f.canal, f.marca].filter(Boolean).join(" · "), pct: f.pct! }));
+  const c = mes.total;
+  const frase = c.pct === null
+    ? `La meta de ${nombreMes} es de ${dinero(c.meta ?? 0)} y se vendieron ${dinero(c.real)}.`
+    : `Meta de ${nombreMes}: ${textoCumplimiento(c.pct)} de cumplimiento (${dinero(c.real)} de ${dinero(c.meta ?? 0)}; ${(c.diferencia ?? 0) >= 0 ? `${dinero(c.diferencia ?? 0)} por encima` : `faltan ${dinero(Math.abs(c.diferencia ?? 0))}`}).`;
+  return {
+    mes: c, acumulado: acumulado.total, mesesAcumulado: m.meses_acumulado, nivel: m.nivel.length ? m.nivel.join(" y ") : null,
+    conMeta: filas.length, cumplidas: filas.filter((f) => f.estado === "cumplida").length, rezagadas, realSinMeta: mes.realSinMeta, frase,
+  };
+}
