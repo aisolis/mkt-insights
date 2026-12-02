@@ -9,6 +9,7 @@ import { NIVEL_TXT, type Usuario } from "@/lib/auth/reglas";
 type ItemNav = { href: string; label: string; soloAdmin?: boolean; soloPlus?: boolean };
 const NAV: ItemNav[] = [
   { href: "/", label: "Inicio" },
+  { href: "/desglose", label: "Desglose de ventas" },
   { href: "/resumen", label: "Resumen del mes" },
   { href: "/clientes", label: "Clientes", soloPlus: true },
   { href: "/asistente", label: "Asistente de IA" },

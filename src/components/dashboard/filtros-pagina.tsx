@@ -2,12 +2,11 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { useAvisarEspera } from "@/components/espera";
-import { useProductos, type Producto } from "@/components/dashboard/productos";
+import { useProductos, type Producto } from "./productos";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { queryString, type EstadoDashboard } from "@/lib/dashboard/params";
 import { capital, periodoCorto } from "@/lib/format";
-import type { EstadoCliente } from "@/lib/semantic/clientes";
 import type { Filtros as FiltrosT, PeriodoMeta } from "@/lib/semantic/contracts";
 
 type Opcion = { value: string; label: string };
@@ -15,11 +14,14 @@ const TODOS = "__todos";
 
 /**
  * Los mismos filtros del dashboard (misma URL: periodo, comparar, canal, ruta, marca, producto), pero se queda en
- * Clientes. El filtro del dashboard (components/dashboard/filtros) siempre vuelve al inicio.
+ * la página que lo usa (Clientes, Desglose). El filtro de Inicio (./filtros) siempre vuelve al inicio.
  */
-export function FiltrosClientes({ estado, ver, periodos, opciones, productos }: {
+export function FiltrosPagina({ ruta, extra, estado, periodos, opciones, productos }: {
   estado: EstadoDashboard;
-  ver: EstadoCliente;
+  /** Página donde se queda, p. ej. "/clientes". */
+  ruta: string;
+  /** Parámetros propios de esa página que se conservan al filtrar, p. ej. "ver=activos". */
+  extra?: string;
   periodos: PeriodoMeta[];
   opciones: { canal: string[]; ruta: string[]; marca: string[] };
   /** Clave del catálogo y producto elegido: la lista se carga una vez en el navegador (dashboard/productos.ts). */
@@ -29,7 +31,7 @@ export function FiltrosClientes({ estado, ver, periodos, opciones, productos }: 
   const router = useRouter();
   const [pendiente, startTransition] = useTransition();
   useAvisarEspera(pendiente);
-  const ir = (e: EstadoDashboard) => startTransition(() => router.push(`/clientes?${queryString(e)}&ver=${ver}`, { scroll: false }));
+  const ir = (e: EstadoDashboard) => startTransition(() => router.push(`${ruta}?${queryString(e)}${extra ? `&${extra}` : ""}`, { scroll: false }));
   const filtro = (campo: keyof FiltrosT, v: string | null) => {
     const filtros = { ...estado.filtros };
     if (v && v !== TODOS) filtros[campo] = v; else delete filtros[campo];

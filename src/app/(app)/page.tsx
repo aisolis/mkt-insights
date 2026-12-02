@@ -115,7 +115,7 @@ export default async function Inicio(props: PageProps<"/">) {
     rutas: rutas && {
       nodo: (
         <Seccion titulo="Rutas que más contribuyen a la variación" detalle="Cada ruta completa, con todas sus ventas en cualquier canal · las 10 que más cambiaron"
-          accion={<div className="flex flex-wrap justify-end gap-x-4 gap-y-1"><Preguntar qs={qs} sobre="rutas" /><a href={`/api/exportar/rutas?${qs}`} className="shrink-0 text-xs text-neutral-600 underline">Exportar ruta × canal</a></div>}>
+          accion={<div className="flex flex-wrap justify-end gap-x-4 gap-y-1"><Preguntar qs={qs} sobre="rutas" /><Link href={`/desglose?${qs}&por=ruta&orden=variacion`} className="shrink-0 text-xs text-neutral-600 underline">Ver todas</Link><a href={`/api/exportar/rutas?${qs}`} className="shrink-0 text-xs text-neutral-600 underline">Exportar ruta × canal</a></div>}>
           <Suspense fallback={<Cargando etiqueta="Cargando rutas…"><EsqueletoFilas filas={10} /></Cargando>}>
             <RutasSeccion rutas={rutas} periodo={periodo} cmp={cmp} contra={contra} />
           </Suspense>

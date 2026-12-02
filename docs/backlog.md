@@ -138,3 +138,10 @@
 - [ ] ¿Exigir control de BI que coincida para publicar? Hoy se puede publicar sin conciliar, con motivo
 - [ ] Decidir con BIA (Q15) si quien aprueba puede publicar la misma carga
 
+
+## G12 — Desglose de ventas
+- [x] Pantalla Desglose (`/desglose`, Estándar y Plus): venta neta del periodo por marca, categoría, producto, canal, ruta, zona, sucursal o empresa contra el periodo comparado, con parte del total, acumulado y «N de M hacen el 80 % de la venta»; orden por venta o por variación; mismos filtros y URL que Inicio; exportación CSV completa (`/api/exportar/desglose`, queda en la bitácora). Sin migración: usa `ventas.variacion_por_dimension`
+- [x] Clic en una marca, producto, canal o ruta: abre Inicio con ese filtro; «Ver todas» en «Rutas que más contribuyen» lleva al desglose por ruta
+- [ ] Filtrar Inicio por zona, sucursal, empresa y categoría (hoy solo se desglosa por ellas: hace falta sumarlas a los filtros de las funciones SQL)
+- [ ] Volumen (kg) y precio por kg en el desglose (la función solo devuelve venta neta)
+- [ ] Asistente: abrirlo desde el desglose con la dimensión elegida como contexto
