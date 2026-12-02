@@ -1,0 +1,103 @@
+/**
+ * Metas contra lo vendido (G13): contrato de ventas.metas_cumplimiento y el cálculo de cumplimiento que muestra la
+ * pantalla. Sin servidor: se prueba en tests/metas.test.ts. No es pronóstico: compara metas dadas por BIA con venta ya
+ * facturada.
+ */
+import { z } from "zod";
+
+const Fila = z.object({
+  canal: z.string().nullable(), marca: z.string().nullable(),
+  /** null: ahí se vendió y no hay meta. */
+  meta: z.number().nullable(), meta_kg: z.number().nullable(),
+  real: z.number(), real_kg: z.number(),
+});
+export type FilaMetaReal = z.infer<typeof Fila>;
+
+export const MetasCumplimiento = z.discriminatedUnion("disponible", [
+  z.object({
+    disponible: z.literal(false),
+    /** sin_meta: el mes no tiene metas cargadas. ambito: el ámbito de datos de la persona no se puede aplicar a las metas. */
+    motivo: z.enum(["sin_meta", "ambito"]),
+    meses_meta: z.array(z.number().int()),
+  }),
+  z.object({
+    disponible: z.literal(true),
+    nivel: z.array(z.enum(["canal", "marca"])),
+    con_kg: z.boolean(),
+    carga: z.object({ id: z.number().int(), nombre_archivo: z.string(), creado_en: z.string() }),
+    mes: z.array(Fila),
+    acumulado: z.array(Fila),
+    /** Meses del año con meta vigente. */
+    meses_meta: z.array(z.number().int()),
+    /** Meses que suma el acumulado: con meta y con datos en la versión, hasta el mes pedido. */
+    meses_acumulado: z.array(z.number().int()),
+    /** Meses hasta el pedido que tienen meta pero la versión no trae. */
+    meses_sin_venta: z.array(z.number().int()),
+  }),
+]);
+export type MetasCumplimiento = z.infer<typeof MetasCumplimiento>;
+
+/** Desde qué cumplimiento una meta se considera «cerca» (por debajo es «abajo»; 100 % o más, «cumplida»). */
+export const UMBRAL_CERCA = 90;
+export type EstadoMeta = "cumplida" | "cerca" | "abajo" | "sin_meta";
+export const TEXTO_ESTADO: Record<EstadoMeta, string> = { cumplida: "Cumplida", cerca: "Cerca", abajo: "Por debajo", sin_meta: "Sin meta" };
+
+export function estadoMeta(pct: number | null): EstadoMeta {
+  if (pct === null) return "sin_meta";
+  return pct >= 100 ? "cumplida" : pct >= UMBRAL_CERCA ? "cerca" : "abajo";
+}
+
+export type Cumplimiento = {
+  meta: number | null; real: number;
+  /** real / meta en %; null sin meta o con meta 0. */
+  pct: number | null;
+  /** real − meta: negativo = falta. null sin meta. */
+  diferencia: number | null;
+  estado: EstadoMeta;
+};
+export type FilaCumplimiento = Cumplimiento & { canal: string | null; marca: string | null; kg: Cumplimiento | null };
+
+const cumplimiento = (meta: number | null, real: number): Cumplimiento => {
+  const pct = meta !== null && meta > 0 ? (real / meta) * 100 : null;
+  return { meta, real, pct, diferencia: meta === null ? null : real - meta, estado: estadoMeta(pct) };
+};
+
+export type Tramo = {
+  filas: FilaCumplimiento[];
+  /** Solo lo que tiene meta: se compara igual con igual. */
+  total: Cumplimiento;
+  totalKg: Cumplimiento | null;
+  /** Venta en renglones sin meta (no entra en el total). */
+  realSinMeta: number;
+  /** Metas en renglones sin venta. */
+  metasSinVenta: number;
+};
+
+/**
+ * Cumplimiento de un tramo (el mes o el acumulado), opcionalmente de un solo canal o marca. El total compara la venta
+ * de los renglones que tienen meta contra esas metas; lo vendido donde no hay meta se informa aparte.
+ */
+export function armarTramo(filas: FilaMetaReal[], conKg: boolean, filtro: { canal?: string; marca?: string } = {}): Tramo {
+  const mias = filas.filter((f) => (!filtro.canal || f.canal === filtro.canal) && (!filtro.marca || f.marca === filtro.marca));
+  const conMeta = mias.filter((f) => f.meta !== null);
+  const suma = (xs: FilaMetaReal[], c: (f: FilaMetaReal) => number | null) => xs.reduce((s, f) => s + (c(f) ?? 0), 0);
+  const hayKg = conKg && conMeta.some((f) => f.meta_kg !== null);
+  return {
+    filas: mias.map((f) => ({
+      canal: f.canal, marca: f.marca, ...cumplimiento(f.meta, f.real),
+      kg: conKg && f.meta_kg !== null ? cumplimiento(f.meta_kg, f.real_kg) : null,
+    })),
+    total: cumplimiento(conMeta.length ? suma(conMeta, (f) => f.meta) : null, suma(conMeta, (f) => f.real)),
+    totalKg: hayKg ? cumplimiento(suma(conMeta, (f) => f.meta_kg), suma(conMeta.filter((f) => f.meta_kg !== null), (f) => f.real_kg)) : null,
+    realSinMeta: suma(mias.filter((f) => f.meta === null), (f) => f.real),
+    metasSinVenta: conMeta.filter((f) => f.real === 0 && (f.meta ?? 0) > 0).length,
+  };
+}
+
+/** «92.4 %»; «—» sin meta. */
+export const textoCumplimiento = (pct: number | null) => (pct === null ? "—" : `${pct.toFixed(1)} %`);
+
+/** Valores distintos de una dimensión entre las filas con meta, para los filtros de la pantalla. */
+export function opcionesMeta(filas: FilaMetaReal[], dim: "canal" | "marca"): string[] {
+  return [...new Set(filas.filter((f) => f.meta !== null).map((f) => f[dim]).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, "es"));
+}

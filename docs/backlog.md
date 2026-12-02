@@ -146,3 +146,11 @@
 - [ ] Filtrar Inicio por zona, sucursal, empresa y categoría (hoy solo se desglosa por ellas: hace falta sumarlas a los filtros de las funciones SQL)
 - [ ] Volumen (kg) y precio por kg en el desglose (la función solo devuelve venta neta)
 - [ ] Asistente: abrirlo desde el desglose con la dimensión elegida como contexto
+
+## G13 — Metas vs. real
+- [x] Plantilla de metas (año, mes, canal y marca opcionales, venta neta y kg opcional), subida por admin o aprobador con historial, y pantalla «Metas vs. real» para todos: cumplimiento del mes y acumulado, por canal o marca, con el ámbito de cada persona (S34) — `0048_metas.sql`
+- [ ] Proyecto alojado: aplicar `0048_metas.sql` (`npx supabase db push`)
+- [ ] Cargar el presupuesto real cuando BIA lo entregue (hoy no hay archivo; la plantilla se baja de la pantalla)
+- [ ] Que el asistente responda sobre cumplimiento de metas (hoy remite a la pantalla)
+- [ ] Metas en Inicio y en el resumen del mes; exportar el cumplimiento a CSV
+- [ ] Pronóstico de ventas: fuera de alcance hasta que BIA lo autorice (propuesta de Fase 1)

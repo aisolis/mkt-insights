@@ -11,6 +11,7 @@ const NAV: ItemNav[] = [
   { href: "/", label: "Inicio" },
   { href: "/desglose", label: "Desglose de ventas" },
   { href: "/resumen", label: "Resumen del mes" },
+  { href: "/metas", label: "Metas vs. real" },
   { href: "/clientes", label: "Clientes", soloPlus: true },
   { href: "/asistente", label: "Asistente de IA" },
   { href: "/informe", label: "Mi informe" },

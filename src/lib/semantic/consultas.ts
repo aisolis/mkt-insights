@@ -4,6 +4,7 @@ import {
   Acumulado, AcumuladoRequest, AtipicasRequest, Descomposicion, DescomposicionRequest, Kpi, KpiRequest, Puente, PuenteRequest,
   RutasAtipicas, SeriePunto, SerieRequest, TopFila, TopRequest, VariacionFila, VariacionRequest, VersionVigente,
 } from "./contracts";
+import { MetasCumplimiento } from "@/lib/metas/cumplimiento";
 
 /** Llama una función del esquema ventas y valida su respuesta. */
 export type Rpc = <T>(fn: string, args: Record<string, unknown>, schema: z.ZodType<T>) => Promise<T>;
@@ -72,6 +73,11 @@ export function crearConsultas(rpc: Rpc) {
       return rpc("rutas_atipicas", {
         p_version: r.version, p_anio: r.periodo.anio, p_mes: r.periodo.mes, p_filtros: r.filtros, p_limite: r.limite,
       }, RutasAtipicas);
+    },
+
+    /** G13: metas de venta contra lo vendido, del mes y de enero al mes (0048_metas.sql). Sin filtros: va al nivel de las metas. */
+    metasCumplimiento(req: { version: number; periodo: { anio: number; mes: number } }) {
+      return rpc("metas_cumplimiento", { p_version: req.version, p_anio: req.periodo.anio, p_mes: req.periodo.mes }, MetasCumplimiento);
     },
   };
 }

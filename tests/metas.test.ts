@@ -1,0 +1,90 @@
+/** Metas de venta (G13): lectura de la plantilla y cálculo de cumplimiento, sin base. */
+import { describe, expect, it } from "vitest";
+import { tablaCsv } from "@/lib/cargas/control-bi";
+import { armarTramo, estadoMeta, MetasCumplimiento, opcionesMeta, textoCumplimiento, type FilaMetaReal } from "@/lib/metas/cumplimiento";
+import { leerMetas, plantillaCsv, textoNivel } from "@/lib/metas/plantilla";
+
+const CAB = ["Año", "Mes", "Canal", "Marca", "Meta Venta Neta", "Meta Kg"];
+
+describe("plantilla de metas", () => {
+  it("lee metas por canal, con el mes en número o en nombre, y salta las filas sin llenar y los totales", () => {
+    const l = leerMetas([
+      ["Metas 2026"],
+      CAB,
+      [2026, 9, "Detalle", "", 1500000, ""],
+      ["2026", "Septiembre", "Mayoreo", "", "L 2,000,000.50", ""],
+      [2026, 10, "Detalle", "", "", ""],
+      ["Total", "", "", "", 3500000.5, ""],
+    ]);
+    expect(l).toEqual({
+      nivel: ["canal"], conKg: false, meses: [{ anio: 2026, mes: 9 }],
+      filas: [
+        { anio: 2026, mes: 9, canal: "Detalle", marca: null, venta_neta: 1500000, kg: null },
+        { anio: 2026, mes: 9, canal: "Mayoreo", marca: null, venta_neta: 2000000.5, kg: null },
+      ],
+    });
+  });
+
+  it("acepta una meta total por mes, sin columnas de canal ni marca, y metas de kg", () => {
+    const l = leerMetas([["Año", "Mes", "Meta", "Meta Kg"], [2026, 1, 100, 5.5], [2026, 2, 200, null]]);
+    expect(l).toMatchObject({ nivel: [], conKg: true, meses: [{ anio: 2026, mes: 1 }, { anio: 2026, mes: 2 }] });
+    expect(textoNivel([])).toBe("total por mes");
+    expect(textoNivel(["canal", "marca"])).toBe("por canal y marca");
+  });
+
+  it("lee la plantilla que la propia pantalla entrega, una vez llenada", () => {
+    const csv = plantillaCsv(2026, ["Detalle", "Mayoreo"]);
+    const tabla = tablaCsv(csv);
+    expect(tabla).toHaveLength(1 + 24);
+    expect(leerMetas(tabla)).toEqual({ error: expect.stringMatching(/no trae ninguna meta/) });
+    tabla[1][4] = "1000";
+    tabla[2][4] = "2000";
+    expect(leerMetas(tabla)).toMatchObject({ nivel: ["canal"], filas: [{ mes: 1, canal: "Detalle", venta_neta: 1000 }, { mes: 1, canal: "Mayoreo", venta_neta: 2000 }] });
+  });
+
+  it("rechaza con la fila lo que no se entiende, sin corregir nada", () => {
+    const error = (...filas: unknown[][]) => leerMetas([CAB, ...filas]);
+    expect(error([2026, 9, "Detalle", "", "1.234,56", ""])).toEqual({ error: expect.stringMatching(/^Fila 2: la meta de venta no es un número/) });
+    expect(error([2026, 13, "Detalle", "", 1, ""])).toEqual({ error: expect.stringMatching(/^Fila 2: mes inválido/) });
+    expect(error([26, 9, "Detalle", "", 1, ""])).toEqual({ error: expect.stringMatching(/^Fila 2: año inválido/) });
+    expect(error([2026, 9, "Detalle", "", -5, ""])).toEqual({ error: "Fila 2: las metas no pueden ser negativas." });
+    expect(error([2026, 9, "Detalle", "", "", 10])).toEqual({ error: "Fila 2: trae meta de kg pero falta la meta de venta." });
+    expect(error([2026, 9, "Detalle", "", 1, ""], [2026, 9, "", "", 2, ""])).toEqual({ error: expect.stringMatching(/^Fila 3: falta el canal/) });
+    expect(error([2026, 9, "Detalle", "", 1, ""], [2026, 9, "DETALLE", "", 2, ""])).toEqual({ error: expect.stringMatching(/^Fila 3: .*aparece dos veces/) });
+    expect(leerMetas([["Periodo", "Monto"], ["2026-09", 1]])).toEqual({ error: expect.stringMatching(/No se encontraron las columnas/) });
+  });
+});
+
+describe("cumplimiento de metas", () => {
+  const f = (canal: string, meta: number | null, real: number, meta_kg: number | null = null, real_kg = 0): FilaMetaReal => ({ canal, marca: null, meta, meta_kg, real, real_kg });
+
+  it("estado según el cumplimiento", () => {
+    expect([estadoMeta(100), estadoMeta(99.9), estadoMeta(90), estadoMeta(89.9), estadoMeta(null)]).toEqual(["cumplida", "cerca", "cerca", "abajo", "sin_meta"]);
+    expect([textoCumplimiento(92.44), textoCumplimiento(null)]).toEqual(["92.4 %", "—"]);
+  });
+
+  it("el total compara solo lo que tiene meta e informa aparte lo vendido sin meta", () => {
+    const t = armarTramo([f("Detalle", 100, 120), f("Mayoreo", 200, 150), f("Moderno", 50, 0), f("Gobierno", null, 30)], false);
+    expect(t.total).toEqual({ meta: 350, real: 270, pct: (270 / 350) * 100, diferencia: -80, estado: "abajo" });
+    expect(t.realSinMeta).toBe(30);
+    expect(t.metasSinVenta).toBe(1);
+    expect(t.totalKg).toBeNull();
+    expect(t.filas.map((x) => x.estado)).toEqual(["cumplida", "abajo", "abajo", "sin_meta"]);
+    expect(t.filas[3]).toMatchObject({ meta: null, pct: null, diferencia: null });
+  });
+
+  it("filtra por canal, calcula kg solo donde hay meta de kg y no divide entre una meta de cero", () => {
+    const filas = [f("Detalle", 100, 95, 10, 12), f("Mayoreo", 0, 40, null, 7)];
+    const t = armarTramo(filas, true);
+    expect(t.totalKg).toMatchObject({ meta: 10, real: 12, estado: "cumplida" });
+    expect(t.filas[1]).toMatchObject({ pct: null, diferencia: 40, estado: "sin_meta", kg: null });
+    expect(armarTramo(filas, true, { canal: "Detalle" }).total).toMatchObject({ meta: 100, real: 95, estado: "cerca" });
+    expect(armarTramo([], false).total).toMatchObject({ meta: null, pct: null, estado: "sin_meta" });
+    expect(opcionesMeta([...filas, f("Gobierno", null, 1)], "canal")).toEqual(["Detalle", "Mayoreo"]);
+  });
+
+  it("el contrato distingue «sin metas» de «con metas»", () => {
+    expect(MetasCumplimiento.parse({ disponible: false, motivo: "ambito", meses_meta: [1, 2] })).toMatchObject({ disponible: false });
+    expect(() => MetasCumplimiento.parse({ disponible: true, nivel: ["zona"] })).toThrow();
+  });
+});

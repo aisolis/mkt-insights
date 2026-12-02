@@ -27,7 +27,8 @@ export const ENCABEZADOS_CONTROL = "Año · Mes · Empresa (opcional) · Canal (
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
-const texto = (v: unknown): string => {
+/** Texto de una celda de Excel o CSV (fórmulas, texto enriquecido y fechas incluidos). */
+export const texto = (v: unknown): string => {
   if (v === null || v === undefined) return "";
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   if (typeof v === "object") {
@@ -38,7 +39,8 @@ const texto = (v: unknown): string => {
   }
   return String(v).trim();
 };
-const valor = (v: unknown) => (v !== null && typeof v === "object" && !(v instanceof Date) && "result" in (v as object) ? (v as { result: unknown }).result : v);
+/** El resultado de una celda con fórmula; las demás, tal cual. */
+export const valor = (v: unknown) => (v !== null && typeof v === "object" && !(v instanceof Date) && "result" in (v as object) ? (v as { result: unknown }).result : v);
 
 /** Número con punto decimal y, si quiere, comas de miles o paréntesis para negativos. "1.234,56" se rechaza: no se adivina. */
 export function numeroControl(v: unknown): number | null {
@@ -52,7 +54,8 @@ export function numeroControl(v: unknown): number | null {
   return /^-?\d+(\.\d+)?$/.test(s) ? signo * Number(s) : NaN;
 }
 
-function mesDe(v: unknown): number | null {
+/** Mes 1–12 a partir de un número o del nombre del mes («sep», «septiembre»); null si no se entiende. */
+export function mesDe(v: unknown): number | null {
   const x = valor(v);
   if (typeof x === "number") return Number.isInteger(x) && x >= 1 && x <= 12 ? x : null;
   const s = normalizarEncabezado(texto(x));
