@@ -29,7 +29,8 @@
 - [x] Estándar sin detalle de clientes (solo agregados); `interno.exigir_acceso('plus')` listo para las funciones con detalle de cliente
 - [x] Perfiles y accesos (admin): invitar, reenviar, Estándar/Plus, admin, desactivar/reactivar
 - [x] `npm run invitar -- correo "Nombre" plus --admin` para el primer admin
-- [ ] Proyecto alojado: SMTP de Supabase con Resend (remitente del dominio de BIA), subir las plantillas de `supabase/templates`, Site URL = dominio de Vercel, activar TOTP, mismo `minimum_password_length` y `password_requirements`, `otp_expiry` 24 h
+- [x] Correo de Auth por Resend listo para aplicar: `npm run correo:auth` configura SMTP, plantillas de `supabase/templates` y límite por hora; pasos en `docs/despliegue.md`
+- [ ] Proyecto alojado: verificar el dominio remitente en Resend (DNS de BIA) y correr `npm run correo:auth -- --nube --aplicar`; Site URL = dominio de Vercel, activar TOTP, mismo `minimum_password_length` y `password_requirements`, `otp_expiry` 24 h
 - [ ] Invitar a Nati (Plus + admin) en el proyecto alojado y probar el flujo con su correo real
 - [ ] Vista para admin de la bitácora del asistente (hoy cada usuario solo ve la suya)
 - [ ] Definir con Nati quién es Plus y quién Estándar (S11: no hay matriz)

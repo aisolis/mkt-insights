@@ -235,15 +235,19 @@ otp_length = 6
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 86400
 
-# Use a production-ready SMTP server
-# [auth.email.smtp]
-# enabled = true
-# host = "smtp.sendgrid.net"
-# port = 587
-# user = "apikey"
-# pass = "env(SENDGRID_API_KEY)"
-# admin_email = "admin@email.com"
-# sender_name = "Admin"
+# Correo de Auth (invitación y recuperación) por Resend. Apagado por defecto: en local los correos caen en Mailpit
+# (http://127.0.0.1:54324) y no salen a nadie. Para probar el envío real desde local: poner enabled = true, definir
+# RESEND_API_KEY y RESEND_SMTP_REMITENTE (en supabase/.env, ignorado por git, o en la terminal) y reiniciar con
+# `npm run db:stop` y `npm run db:start`. No subir ese cambio: con enabled = true y sin la llave, el Supabase local
+# deja de mandar correos. En la nube esto no se lee: se aplica con `npm run correo:auth` (docs/despliegue.md).
+[auth.email.smtp]
+enabled = false
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(RESEND_API_KEY)"
+admin_email = "env(RESEND_SMTP_REMITENTE)"
+sender_name = "BIA Foresight"
 
 # G5: plantillas propias. El enlace llega a /auth/confirmar con token_hash (verifyOtp en el servidor).
 [auth.email.template.invite]

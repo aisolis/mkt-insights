@@ -22,7 +22,7 @@ XLSX_PATH="…/Data Historica.xlsx" npm run ingest
 PARITY_DIR="…/marketing/analisis" PARITY_CARGA_ID=<uuid> npx vitest run tests/parity.test.ts   # paridad con el perfil en pandas
 ```
 
-Los scripts de `scripts/` que escriben (`ingest`, `publicar`, `invitar`, `conocimiento:embeddings`) revisan `NEXT_PUBLIC_SUPABASE_URL` antes de tocar la base: si no es local, muestran el host y se detienen salvo que se confirme con `--nube` (o `CONFIRMAR_NUBE=1`), p. ej. `XLSX_PATH="…" npm run ingest -- --nube`. `banco:modelo` solo lee y avisa el destino. El criterio de «local» está en `scripts/destino.ts`.
+Los scripts de `scripts/` que escriben (`ingest`, `publicar`, `invitar`, `conocimiento:embeddings`, `correo:auth`) revisan `NEXT_PUBLIC_SUPABASE_URL` antes de tocar la base: si no es local, muestran el host y se detienen salvo que se confirme con `--nube` (o `CONFIRMAR_NUBE=1`), p. ej. `XLSX_PATH="…" npm run ingest -- --nube`. `banco:modelo` solo lee y avisa el destino. El criterio de «local» está en `scripts/destino.ts`.
 
 La paridad solo corre si la base configurada es local; contra la nube `vitest.config.ts` quita las llaves y la prueba se salta sin fallar. Para comparar a propósito contra la nube (solo lee): `PRUEBAS_PERMITIR_NUBE=1` con ese mismo comando, nunca con `npm test` entero.
 
