@@ -29,21 +29,39 @@ async function xlsxRazonable(bytes: Buffer): Promise<boolean> {
   return partes.length <= MAX_PARTES_XLSX && total <= MAX_XLSX_DESCOMPRIMIDO;
 }
 
-/** La primera hoja del libro con encabezados de control reconocibles. */
-async function leerXlsx(bytes: Buffer): Promise<LecturaControl> {
-  if (!(await xlsxRazonable(bytes))) return { error: "El Excel es demasiado grande para un control de BI: entrégalo por mes y canal, no por línea." };
+/**
+ * Las primeras 20 hojas de un .xlsx chico (un control de BI, una plantilla de metas) como tablas de celdas, hasta 50
+ * columnas. «grande»: el zip no es razonable y no se abre; «larga»: alguna hoja pasa de `maxFila` filas.
+ */
+export async function tablasXlsx(bytes: Buffer, maxFila: number): Promise<{ tablas: unknown[][][] } | { error: "grande" | "larga" }> {
+  if (!(await xlsxRazonable(bytes))) return { error: "grande" };
   const libro = new ExcelJS.Workbook();
   await libro.xlsx.load(bytes as unknown as ArrayBuffer);
-  let primera: LecturaControl | null = null;
+  const tablas: unknown[][][] = [];
   for (const hoja of libro.worksheets.slice(0, 20)) {
     const tabla: unknown[][] = [];
     let larga = false;
     hoja.eachRow((fila, n) => {
-      if (n > MAX_FILA_CONTROL) { larga = true; return; }
+      if (n > maxFila) { larga = true; return; }
       tabla[n - 1] = (fila.values as unknown[]).slice(1, 50);
     });
-    if (larga) return { error: `El control pasa de ${MAX_FILAS_CONTROL.toLocaleString("es-HN")} filas: entrégalo por mes y canal, no por línea.` };
-    const l = leerControl(tabla.map((f) => f ?? []));
+    if (larga) return { error: "larga" };
+    tablas.push(Array.from(tabla, (f) => f ?? []));
+  }
+  return { tablas };
+}
+
+/** La primera hoja del libro con encabezados de control reconocibles. */
+async function leerXlsx(bytes: Buffer): Promise<LecturaControl> {
+  const libro = await tablasXlsx(bytes, MAX_FILA_CONTROL);
+  if ("error" in libro) {
+    return libro.error === "grande"
+      ? { error: "El Excel es demasiado grande para un control de BI: entrégalo por mes y canal, no por línea." }
+      : { error: `El control pasa de ${MAX_FILAS_CONTROL.toLocaleString("es-HN")} filas: entrégalo por mes y canal, no por línea.` };
+  }
+  let primera: LecturaControl | null = null;
+  for (const tabla of libro.tablas) {
+    const l = leerControl(tabla);
     if (!("error" in l)) return l;
     primera ??= l;
   }

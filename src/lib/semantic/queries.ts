@@ -45,6 +45,8 @@ export const versionVigente = cache(async (usuario?: Usuario): Promise<VersionVi
 export const { kpiPeriodo, variacionPorDimension, topContribuyentes, serieMensual, descomposicion } = consultas;
 /** G9: análisis comercial (0014_analisis.sql). */
 export const { puentePrecioVolumenMezcla, acumuladoAnio, rutasAtipicas } = consultas;
+/** G13: metas contra lo vendido (0048_metas.sql). */
+export const { metasCumplimiento } = consultas;
 
 export type FilaBitacora = {
   usuario_id: string; version: number | null; contexto: string; pregunta: string; estado: "ok" | "fuera_de_alcance" | "sin_datos" | "error";

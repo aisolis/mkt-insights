@@ -139,3 +139,11 @@
 - [ ] ¿Exigir control de BI que coincida para publicar? Hoy se puede publicar sin conciliar, con motivo
 - [ ] Decidir con BIA (Q15) si quien aprueba puede publicar la misma carga
 
+
+## G13 — Metas vs. real
+- [x] Plantilla de metas (año, mes, canal y marca opcionales, venta neta y kg opcional), subida por admin o aprobador con historial, y pantalla «Metas vs. real» para todos: cumplimiento del mes y acumulado, por canal o marca, con el ámbito de cada persona (S34) — `0048_metas.sql`
+- [ ] Proyecto alojado: aplicar `0048_metas.sql` (`npx supabase db push`)
+- [ ] Cargar el presupuesto real cuando BIA lo entregue (hoy no hay archivo; la plantilla se baja de la pantalla)
+- [ ] Que el asistente responda sobre cumplimiento de metas (hoy remite a la pantalla)
+- [ ] Metas en Inicio y en el resumen del mes; exportar el cumplimiento a CSV
+- [ ] Pronóstico de ventas: fuera de alcance hasta que BIA lo autorice (propuesta de Fase 1)

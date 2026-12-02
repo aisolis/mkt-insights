@@ -19,7 +19,7 @@ const REGLAS: Regla[] = [
   { patron: /\b(pedido(s)?|orden(es)? de compra)\b/,
     motivo: "El cubo registra facturas, no pedidos. Puedo responder sobre facturas y ticket por factura.", documentos: true },
   { patron: /\b(presupuesto|meta(s)? de venta|cumplimiento de meta|cuota de venta|objetivo de venta)\b/,
-    motivo: "El cubo no trae presupuesto ni metas de venta.", documentos: true },
+    motivo: "El asistente todavía no consulta metas ni presupuesto; el cumplimiento está en la pantalla «Metas vs. real» del menú.", documentos: true },
   { patron: /\b(margen(es)?|rentabilidad|utilidad|costo(s)?|ganancia(s)?)\b/,
     motivo: "El cubo no trae costos, así que no hay margen ni rentabilidad.", documentos: true },
   { patron: /\b(inventario|existencias|stock|quiebre(s)? de (stock|inventario))\b/,
