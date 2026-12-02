@@ -55,7 +55,9 @@ export async function pedirRecuperacion(_: EstadoForm, form: FormData): Promise<
   const email = z.email().safeParse(form.get("email"));
   if (!email.success) return { error: "Escribe un correo válido." };
   const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(email.data);
+  const { error } = await supabase.auth.resetPasswordForEmail(email.data);
+  // Si el correo no sale (SMTP caído, límite por hora) queda en el log del servidor, sin la dirección.
+  if (error) console.error(`[correo] recuperación no enviada: ${error.code ?? "sin código"} · ${error.message}`);
   // Misma respuesta exista o no la cuenta, para no revelar quién tiene acceso.
   return { ok: "Si el correo tiene acceso, te llegará un enlace para definir una clave nueva." };
 }
