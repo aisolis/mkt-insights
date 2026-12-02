@@ -415,7 +415,7 @@ export function Chat({ nombre, contexto, contextoTxt, version, inicial, sugerenc
               ))}
             </div>
 
-            <div className="sticky bottom-0 -mx-2 space-y-2 bg-neutral-50 px-2 pb-4 pt-2 before:pointer-events-none before:absolute before:inset-x-0 before:-top-8 before:h-8 before:bg-gradient-to-t before:from-neutral-50 before:to-transparent">
+            <div className="sticky bottom-0 z-20 -mx-2 space-y-2 bg-neutral-50 px-2 pb-4 pt-2 before:pointer-events-none before:absolute before:inset-x-0 before:-top-8 before:h-8 before:bg-gradient-to-t before:from-neutral-50 before:to-transparent">
               {preguntas >= PREGUNTAS_SUGERIR_NUEVA && !enviando && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/80 px-4 py-2.5 text-xs text-indigo-950">
                   <span className="flex items-center gap-2">
