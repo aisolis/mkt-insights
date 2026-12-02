@@ -5,6 +5,27 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* Paleta de marca, sacada del logo de BIA Honduras: marino (el texto) y azul (el símbolo). 600 y 500 son los del logo. */
+  --color-marino-50: #eef2f8;
+  --color-marino-100: #d8e0ee;
+  --color-marino-200: #b0c0dc;
+  --color-marino-300: #8098c2;
+  --color-marino-400: #50699f;
+  --color-marino-500: #2e4a80;
+  --color-marino-600: #1c3665;
+  --color-marino-700: #162b51;
+  --color-marino-800: #11213e;
+  --color-marino-900: #0b162a;
+  --color-marino: #1c3665;
+  --color-azul-50: #eef4ff;
+  --color-azul-100: #dce8fe;
+  --color-azul-200: #bfd4fd;
+  --color-azul-300: #94b8fc;
+  --color-azul-400: #6c9ffb;
+  --color-azul-500: #4a88fa;
+  --color-azul-600: #2f6be0;
+  --color-azul-700: #2454b5;
+  --color-azul: #4a88fa;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: ui-sans-serif, system-ui, sans-serif;
@@ -49,39 +70,40 @@
 }
 
 :root {
+  /* Marca: primario marino #1C3665, secundario azul #4A88FA y negro para el texto (--foreground). */
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
+  --primary: #1c3665;
+  --primary-foreground: #ffffff;
+  --secondary: #4a88fa;
+  --secondary-foreground: #0a0a0a;
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --accent: #eef4ff;
+  --accent-foreground: #1c3665;
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   /* Foco visible con contraste ≥ 3:1 sobre blanco (antes 0.708 al 50 %: casi invisible). */
-  --ring: oklch(0.371 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --ring: #2f6be0;
+  --chart-1: #bfd4fd;
+  --chart-2: #4a88fa;
+  --chart-3: #2f6be0;
+  --chart-4: #1c3665;
+  --chart-5: #0b162a;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary: #1c3665;
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-accent: #eef4ff;
+  --sidebar-accent-foreground: #1c3665;
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-ring: #2f6be0;
 }
 
 .dark {

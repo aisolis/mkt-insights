@@ -98,7 +98,7 @@ export function PanelConversaciones({ conversaciones, activa, ocupado, onNueva, 
                   <div className="flex items-center gap-2 px-2.5 pb-2 text-xs">
                     <span className="text-neutral-600">¿Archivar?</span>
                     <button type="button" onClick={async () => { setConfirmando(null); await onArchivar(c.id); }}
-                      className="rounded-md bg-neutral-900 px-2 py-0.5 font-medium text-white hover:bg-neutral-700">Archivar</button>
+                      className="rounded-md bg-primary px-2 py-0.5 font-medium text-white hover:bg-primary/85">Archivar</button>
                     <button type="button" onClick={() => setConfirmando(null)} className="rounded-md px-2 py-0.5 text-neutral-600 hover:bg-neutral-200">Cancelar</button>
                   </div>
                 ) : (

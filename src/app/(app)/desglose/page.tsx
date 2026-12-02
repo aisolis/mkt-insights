@@ -76,7 +76,7 @@ export default async function PaginaDesglose(props: PageProps<"/desglose">) {
       <nav aria-label="Desglosar por" className="flex flex-wrap gap-2 text-sm">
         {DESGLOSES.map((d) => (
           <Link key={d} href={enlace({ por: d })} scroll={false} aria-current={d === por ? "page" : undefined}
-            className={`rounded-md border px-3 py-1.5 ${d === por ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white hover:bg-neutral-100"}`}>
+            className={`rounded-md border px-3 py-1.5 ${d === por ? "border-primary bg-primary text-white" : "border-neutral-200 bg-white hover:bg-neutral-100"}`}>
             {INFO_DESGLOSE[d].nombre}<AvisoEnlace />
           </Link>
         ))}
@@ -138,7 +138,7 @@ export default async function PaginaDesglose(props: PageProps<"/desglose">) {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <div aria-hidden className="h-2 w-20 shrink-0 overflow-hidden rounded bg-neutral-100">
-                          <div className="h-full bg-neutral-700" style={{ width: `${Math.max(0, Math.min(1, f.participacion ?? 0)) * 100}%` }} />
+                          <div className="h-full bg-secondary" style={{ width: `${Math.max(0, Math.min(1, f.participacion ?? 0)) * 100}%` }} />
                         </div>
                         <span>{pct(f.participacion)}</span>
                       </div>

@@ -123,10 +123,10 @@ export function NombresColumna({ inicial, etiqueta, sugeridos }: { inicial: stri
       <p className="text-sm text-neutral-700" id={`${id}-titulo`}>Nombres de la columna en el Excel</p>
       <ol aria-labelledby={`${id}-titulo`} className="flex flex-wrap items-center gap-2">
         {e.valores.map((v, i) => (
-          <li key={v} className={`flex max-w-full items-center gap-1 border py-0.5 pr-0.5 pl-2 text-sm ${i === 0 ? "border-neutral-900 bg-white" : "border-neutral-300 bg-white"}`}>
+          <li key={v} className={`flex max-w-full items-center gap-1 border py-0.5 pr-0.5 pl-2 text-sm ${i === 0 ? "border-primary bg-white" : "border-neutral-300 bg-white"}`}>
             <span className="min-w-0 font-mono text-[13px] break-words">{v}</span>
             {i === 0
-              ? <span className="bg-neutral-900 px-1.5 py-0.5 text-[11px] font-medium text-white">principal</span>
+              ? <span className="bg-primary px-1.5 py-0.5 text-[11px] font-medium text-white">principal</span>
               : (
                 <>
                   <span className="text-[11px] text-neutral-500">{i === 1 ? "alternativo" : `alternativo ${i}`}</span>
@@ -152,7 +152,7 @@ export function NombresColumna({ inicial, etiqueta, sugeridos }: { inicial: stri
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
           Columnas del archivo probado que no se usan:
           {libres.slice(0, 8).map((s) => (
-            <button key={s} type="button" onClick={() => e.agregar(s)} className="border border-dashed border-neutral-400 px-1.5 py-0.5 font-mono text-neutral-700 hover:border-neutral-900 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+            <button key={s} type="button" onClick={() => e.agregar(s)} className="border border-dashed border-neutral-400 px-1.5 py-0.5 font-mono text-neutral-700 hover:border-primary hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               + {s}
             </button>
           ))}
