@@ -11,7 +11,7 @@ import {
 } from "@/lib/semantic/clientes";
 import type { Periodo, VersionVigente } from "@/lib/semantic/contracts";
 import { versionVigente } from "@/lib/semantic/queries";
-import { FiltrosClientes } from "./filtros-clientes";
+import { FiltrosPagina } from "@/components/dashboard/filtros-pagina";
 
 const POR_PAGINA = 50;
 const ORDEN: EstadoCliente[] = ["activos", "nuevos", "recuperados", "continuan", "en_riesgo", "perdidos"];
@@ -57,7 +57,7 @@ export default async function Clientes(props: PageProps<"/clientes">) {
       </div>
 
       {/* Solo lo que usan los filtros: el catálogo de productos se carga una vez en el navegador. */}
-      <FiltrosClientes estado={estado} ver={ver} periodos={meta.periodos} opciones={{ canal: meta.canal, ruta: meta.ruta, marca: meta.marca }}
+      <FiltrosPagina ruta="/clientes" extra={`ver=${ver}`} estado={estado} periodos={meta.periodos} opciones={{ canal: meta.canal, ruta: meta.ruta, marca: meta.marca }}
         productos={filtroProductos(version, usuario.id, filtros)} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
